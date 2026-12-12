@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.3.7 (12 December 2026)
+## 1.3.9 (12 December 2026)
 
-- **Paste works again.** Paste on Note Clips and To-do pastes the clip once, as real ink you can move straight away, with its link under it. Before, it looked for the ink under the wrong name, fell back to pasting the picture twice, and the second copy crashed the Notes app, which threw you back to the folder.
+- **Paste works again.** Paste on Note Clips and To-do pastes the clip once, as real ink you can move straight away, with its link right under it (it used to land at the top of the page now and then); the link is much smaller now. Before, it looked for the ink under the wrong name, fell back to pasting the picture twice, and the second copy crashed the Notes app, which threw you back to the folder.
 - **New look for Note Clips and To-do.** Each page has a proper heading (a square icon, the page name beside it, a line under it), the text is much bigger and now follows Settings → Text size, and every clip or to-do gets a full-width card. The source reads "Daily · page 3" in plain type, and the buttons say what they do: **Open page**, **Paste**, **Move to To-do** / **Move to Clips**, **+ Label**. An **All** button clears the label filter.
 - **Deleting a to-do or clip cleans up the note.** Its tick-box, number and underline are taken off the note too. Before, deleting a to-do took off only its number, and deleting from Note Clips took off nothing. Your handwriting is never touched.
 - **To-do numbers start again from #1.** A new to-do takes the lowest number not in use, instead of counting up for ever, and its "#N" no longer wraps onto two lines on the note. The tick-box on the note is a little smaller.

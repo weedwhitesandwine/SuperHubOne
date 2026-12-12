@@ -258,18 +258,20 @@ async function insertBacklink(clip: Clip, targetPath: string, currentPath: strin
     const pageW = (pageSize && pageSize.width) || 1404;
     const pageH = (pageSize && pageSize.height) || 1872;
     const label = '↩ ' + noteTitle(targetPath) + (effectivePage >= 0 ? ' p.' + (effectivePage + 1) : '');
-    const h = 72; // taller = easier to tap on e-ink
+    const FS = 22; // small: it's a footnote under the clip, not a heading (was 40)
+    const h = 40;
+    const textW = Math.round(label.length * FS * 0.6) + 60; // as wide as its words
     let left: number;
     let top: number;
     let w: number;
     if (imgRect) {
       left = Math.max(20, imgRect.left);
-      top = Math.min(pageH - h - 10, imgRect.bottom + 8); // just under the image
-      w = Math.min(pageW - left - 20, Math.max(360, imgRect.right - imgRect.left));
+      top = Math.min(pageH - h - 10, imgRect.bottom + 6); // just under the image
+      w = Math.min(pageW - left - 20, textW);
     } else {
       left = 80;
-      top = Math.max(80, pageH - 140);
-      w = Math.min(pageW - left * 2, 900);
+      top = Math.max(80, pageH - 100);
+      w = Math.min(pageW - left * 2, textW);
     }
     // Same note as the clip's source → note-page link (linkType 0); a different
     // note → note-file link (linkType 1). A note-file link (1) refuses to jump
@@ -294,7 +296,7 @@ async function insertBacklink(clip: Clip, targetPath: string, currentPath: strin
       ...(clip.sourcePageId ? {destPageId: clip.sourcePageId} : {}),
       style: 0, // solid underline
       rect: {left, top, right: left + w, bottom: top + h},
-      fontSize: 40, // bigger, easier to tap
+      fontSize: FS,
       fullText: label,
       showText: label,
       isItalic: 0,
@@ -342,15 +344,33 @@ async function insertStickerClip(clip: Clip, path: string, page: number, pageSiz
     // where the ink landed: read it instead of saving + diffing the file. NO
     // saveCurrentNote on this path: a save drops that selection (device log:
     // lasso present after the backlink, gone after the save).
+    // Measured on a Manta (12 Dec 2026): the lasso first reports the ink's SIZE at
+    // the page origin ([0,0,w,h]) and only a moment later where it really is (the
+    // middle of the page), so a rect at the origin means "not placed yet". The
+    // rect is in the notebook's own page space, like the backlink.
     let rect: Rect | null = null;
+    let sized: Rect | null = null;
     for (let i = 0; i < 20 && !rect; i++) {
       await new Promise(res => setTimeout(res, 150));
       try {
         const r: any = unwrapR(await PluginCommAPI.getLassoRect());
-        if (r && r.right > r.left && r.bottom > r.top) rect = {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+        if (r && r.right > r.left && r.bottom > r.top) {
+          const got = {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+          if (r.left > 1 || r.top > 1) rect = got;
+          else sized = got;
+        }
       } catch {
         /* not yet */
       }
+    }
+    // Never placed in time: the firmware centres a pasted sticker on the page.
+    if (!rect && sized) {
+      const w = sized.right - sized.left;
+      const h = sized.bottom - sized.top;
+      const left = Math.round((pageSize.width - w) / 2);
+      const top = Math.round((pageSize.height - h) / 2);
+      rect = {left, top, right: left + w, bottom: top + h};
+      plog('sticker rect never placed; assuming page centre');
     }
     plog(`sticker rect=${rect ? `[${rect.left | 0},${rect.top | 0},${rect.right | 0},${rect.bottom | 0}]` : 'null (no lasso)'}`);
     return {ok: true, rect};
@@ -386,10 +406,18 @@ export async function pasteClip(clip: Clip, preferText = !!(clip.text && clip.te
     let ok: boolean;
     let viaSticker = false;
     let anchorRect: Rect | null = null;
+    let linkSize = pageSize;
     if (asText) {
       ok = await insertLockedText(clip, pageSize, cfg);
     } else {
-      const s = await insertStickerClip(clip, path, pageNum, pageSize);
+      // The lasso rect and the backlink use the NOTEBOOK's page space, which is not the
+      // screen's when the notebook was made on the other model (a Nomad note on a Manta).
+      let noteSize: {width: number; height: number} | null = null;
+      try {
+        noteSize = unwrapR(await PluginFileAPI.getPageSize(path, pageNum)) || null;
+      } catch {}
+      if (noteSize && noteSize.width > 0 && noteSize.height > 0) linkSize = noteSize;
+      const s = await insertStickerClip(clip, path, pageNum, linkSize);
       if (s.ok) {
         ok = true;
         viaSticker = true;
@@ -417,7 +445,7 @@ export async function pasteClip(clip: Clip, preferText = !!(clip.text && clip.te
     const t = await resolveClipTarget(clip.sourcePath, clip.sourcePageId, clip.sourcePage);
     if (t.moved) await updateClipSource(clip.id, t.path, t.page).catch(() => {});
     // The backlink can be turned off (clipBacklink: false) to paste a bare image.
-    if (cfg?.clipBacklink !== false) await insertBacklink(clip, t.path, path, t.page, pageSize, anchorRect);
+    if (cfg?.clipBacklink !== false) await insertBacklink(clip, t.path, path, t.page, linkSize, anchorRect);
 
     // Persist the backlink. Deliberately NO reloadFile(): it re-fits a Picture's
     // geometry, and the reference image plugins don't call it either. A sticker
