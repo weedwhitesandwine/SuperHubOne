@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.10 (12 December 2026)
+
+- **Note Clips and To-do as blocks again.** With the home screen turned off, the two blocks have their frame and header back, so they fold like every other block and follow the look. Opened from a home button, they keep the new page heading.
+- **To-do numbers never clash.** A new to-do skips any number already written on its page, and a number whose old mark couldn't be taken off a note is never given out again. Two to-dos filed in quick succession can no longer get the same number.
+- **Deleting a clip removes its frame.** With clip frames turned on, deleting a clip from Note Clips now takes its frame off the note too.
+- **Deleting a to-do leaves your own drawing alone.** Only the tick-box and underline SuperHubOne drew are removed, never a square or line of yours nearby.
+- **The paste link fits its words.** A notebook with a Japanese name gets a link wide enough for the whole name and page number, and a picture pasted into a notebook from the other tablet gets its link in the right place.
+
 ## 1.3.9 (12 December 2026)
 
 - **Paste works again.** Paste on Note Clips and To-do pastes the clip once, as real ink you can move straight away, with its link right under it (it used to land at the top of the page now and then); the link is much smaller now. Before, it looked for the ink under the wrong name, fell back to pasting the picture twice, and the second copy crashed the Notes app, which threw you back to the folder.

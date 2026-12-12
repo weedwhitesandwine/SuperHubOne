@@ -13,7 +13,8 @@ import {setRoute} from './src/route';
 import {showBubbleFromConfig} from './src/bubble';
 import {hasSavedConfig, loadConfig} from './src/config';
 import {ensureFilePermissions} from './src/permissions';
-import {addClip, clipId, nextMarkNum, updateClipText} from './src/clips';
+import {addClip, clipId, nextMarkNum, releaseMarkNum, updateClipText} from './src/clips';
+import {labelNumsOnPage} from './src/todomark';
 import {detectUnderlineLabels, inkBox} from './src/underline';
 import {pageIdAt} from './src/notepage';
 import {cacheDir} from './src/paths';
@@ -252,7 +253,8 @@ async function drawClipFrame(rect, style, kind, markNum, ink, pageW) {
   try {
     // Outer rectangle around the captured area, only when a frame style is set.
     if (outerColor != null) await drawGeoBox(outerColor, rect.left, rect.top, rect.right, rect.bottom);
-    if (kind !== 'todo') return null;
+    // A plain clip's frame: its rect is kept with the clip so deleting the clip can take it off.
+    if (kind !== 'todo') return outerColor != null ? {frame: rect} : null;
     // A to-do ALWAYS gets its tick-box + "#N" — that pair IS the note<->dashboard
     // handle, independent of the clip-frame preference. Use black if no frame color.
     const penColor = outerColor != null ? outerColor : FRAME_PEN.black;
@@ -306,9 +308,9 @@ async function drawClipFrame(rect, style, kind, markNum, ink, pageW) {
  *  be measured. "#N" sits right of its tick-box at the same height, exactly as before:
  *  todomark.ts finds the box as the square nearest the label, so the pair stays together
  *  (left of the writing when there's room, else after the end of the line). */
-let lastUnderline = null; // the line drawTodoMark drew last, stored with the to-do so deleting it can remove exactly that line
+// Returns {box, underline}: the underline is stored with the to-do so deleting it can remove exactly that line.
 async function drawTodoMark(rect, outerColor, markNum, ink, pageW) {
-  lastUnderline = null;
+  let underline = null;
   const penColor = outerColor != null ? outerColor : FRAME_PEN.grey;
   const r = ink || rect;
   const side = TODO_BOX_SIDE;
@@ -320,7 +322,7 @@ async function drawTodoMark(rect, outerColor, markNum, ink, pageW) {
   try {
     const lineY = Math.round(r.bottom + 10);
     await drawGeoLine(penColor, r.left, lineY, r.right, lineY, 200);
-    lastUnderline = {x1: Math.round(r.left), x2: Math.round(r.right), y: lineY};
+    underline = {x1: Math.round(r.left), x2: Math.round(r.right), y: lineY};
     const before = r.left - 12 - pair >= m + 60; // room left of the writing (clear of the edge)
     const pairLeft = before ? r.left - 12 - pair : Math.min(r.right + 16, (pageW || Infinity) - pair - m);
     const cy = Math.max(side / 2 + m, (r.top + r.bottom) / 2);
@@ -349,7 +351,7 @@ async function drawTodoMark(rect, outerColor, markNum, ink, pageW) {
       blog(`[clip] mark label failed: ${e && e.message}`);
       return null;
     }
-    return box;
+    return {box, underline};
   } catch (e) {
     blog(`[clip] drawTodoMark failed: ${e && e.message}`);
     return null;
@@ -545,6 +547,8 @@ async function handleLassoToClip(kind) {
     // touches the page: both clips and to-dos are dashboard-only, no on-page mark.
     let markNum;
     let boxRect = null;
+    let frameRect = null; // a plain clip's frame
+    let underline = null; // a to-do's underline
     // The notebook's own page size: a notebook made on another model (a Manta notebook on a
     // Nomad) is drawn scaled to this screen, and both the to-do mark and the clip's size
     // on the dashboard need to know by how much.
@@ -555,7 +559,8 @@ async function handleLassoToClip(kind) {
     const noteW = (noteSize && noteSize.width) || (ps && ps.width);
     if (isNote) {
       const frameStyle = kind === 'todo' && frame === 'off' ? 'grey' : frame;
-      markNum = kind === 'todo' && rect ? await nextMarkNum() : undefined;
+      // skip any "#N" already written on this page (a leftover from an older to-do)
+      markNum = kind === 'todo' && rect ? await nextMarkNum(await labelNumsOnPage(path, page)) : undefined;
       // The writing's own box, for a to-do's underline. Elements report SCREEN pixels, but
       // marks are drawn in the NOTEBOOK's page space (as getLassoRect reports): they differ
       // when a notebook made on one model is open on another (a Manta notebook on a Nomad
@@ -578,11 +583,15 @@ async function handleLassoToClip(kind) {
           blog(`[clip] inkBox: ${e && e.message}`);
         }
       }
-      boxRect = rect && (kind === 'todo' || frame !== 'off') ? await drawClipFrame(rect, frameStyle, kind, markNum, ink, noteW) : null;
+      const drawn = rect && (kind === 'todo' || frame !== 'off') ? await drawClipFrame(rect, frameStyle, kind, markNum, ink, noteW) : null;
+      boxRect = (drawn && drawn.box) || null;
+      frameRect = (drawn && drawn.frame) || null;
+      underline = (drawn && drawn.underline) || null;
     }
     // If the mark couldn't be drawn (e.g. label insert failed), don't persist a
     // dangling markNum with no handle on the page.
     const savedMarkNum = boxRect ? markNum : undefined;
+    if (typeof markNum === 'number' && savedMarkNum === undefined) releaseMarkNum(markNum);
     try {
       await PluginCommAPI.setLassoBoxState(2); // dismiss the lasso (keeps the handwriting)
     } catch (e) {
@@ -609,8 +618,9 @@ async function handleLassoToClip(kind) {
       kind,
       ...(kind === 'todo' ? {done: false} : {}),
       ...(boxRect ? {boxRect} : {}),
+      ...(frameRect ? {frameRect} : {}),
       ...(typeof savedMarkNum === 'number' ? {markNum: savedMarkNum} : {}),
-      ...(typeof savedMarkNum === 'number' && lastUnderline ? {underline: lastUnderline} : {}),
+      ...(typeof savedMarkNum === 'number' && underline ? {underline} : {}),
       createdAt: Date.now(),
     });
     blog(`[clip] added ${kind} ${id} p.${page} labels=${autoLabels.length}`);

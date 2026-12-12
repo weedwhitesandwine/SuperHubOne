@@ -39,6 +39,8 @@ export interface Clip {
   /** Where the tick-box was last seen (page pixels), to break ties and to know
    *  where to look for a hand-drawn tick. */
   boxRect?: {left: number; top: number; right: number; bottom: number};
+  /** A plain clip's frame on the note (clip-frame setting on), so deleting it can take it off. */
+  frameRect?: {left: number; top: number; right: number; bottom: number};
   /** A to-do's line under the writing, as drawn (page pixels), so deleting the to-do can remove exactly it. */
   underline?: {x1: number; x2: number; y: number};
   createdAt: number;
@@ -47,9 +49,15 @@ export interface Clip {
 }
 
 let mem: Clip[] | null = null;
-// Monotonic #N counter: persisted and only ever increased, so a deleted to-do's
-// number is never reused (a stale '#N' still inked on a note can't be re-matched).
+// The last #N handed out (kept for older files; numbers are now the lowest free one).
 let markSeq = 0;
+// Numbers that must not be handed out again: a to-do was deleted but its "#N" could
+// not be confirmed gone from the note, so a new to-do with that number would match
+// the old mark. Persisted.
+let retired: number[] = [];
+// Numbers handed out to a capture that hasn't been saved yet (two quick captures
+// must not both get the same number). Memory only.
+const reserved = new Set<number>();
 
 function isClip(c: any): c is Clip {
   return c && typeof c.id === 'string' && typeof c.png === 'string' && typeof c.sourcePath === 'string';
@@ -64,6 +72,7 @@ async function load(): Promise<Clip[]> {
     if (text && text.trim()) {
       const obj = JSON.parse(text);
       if (typeof obj.markSeq === 'number') markSeq = obj.markSeq;
+      if (Array.isArray(obj.retired)) retired = obj.retired.filter((n: any) => typeof n === 'number');
       mem = (obj.clips ?? []).filter(isClip).map((c: any) => ({
         ...c,
         labels: Array.isArray(c.labels) ? c.labels : [],
@@ -81,7 +90,7 @@ async function load(): Promise<Clip[]> {
 async function persist(): Promise<void> {
   try {
     const dir = await cacheDir();
-    await DashboardNative.writeFile(dir + CLIPS_FILE, JSON.stringify({version: 1, markSeq, clips: mem ?? []}));
+    await DashboardNative.writeFile(dir + CLIPS_FILE, JSON.stringify({version: 1, markSeq, retired, clips: mem ?? []}));
   } catch {
     /* best-effort */
   }
@@ -148,6 +157,7 @@ export async function addClip(c: Clip): Promise<void> {
     if (old) await deleteFiles(old.id);
   }
   mem = arr;
+  if (typeof c.markNum === 'number') reserved.delete(c.markNum);
   await persist();
 }
 
@@ -245,18 +255,34 @@ export async function allClipLabels(): Promise<string[]> {
 
 /** Next free "#N" mark number. Small and human-readable on purpose: it is printed
  *  on the note, so it has to stay short. */
-export async function nextMarkNum(): Promise<number> {
-  // The lowest number no clip or to-do still carries (12 Dec 2026: two to-dos
-  // numbered #5 and #6 read as wrong). Deleting a to-do takes its number off the note,
-  // so a freed number can be handed out again.
+export async function nextMarkNum(onPage?: Set<number>): Promise<number> {
+  // The lowest number not in use (12 Dec 2026: two to-dos numbered #5 and #6 read as
+  // wrong). Skipped: numbers other to-dos carry, numbers whose old mark may still be on
+  // a note (retired), numbers already written on this page, and numbers handed to a
+  // capture that hasn't been saved yet. The number is reserved until addClip saves it
+  // or releaseMarkNum gives it back.
   const arr = await load();
-  const used = new Set<number>();
+  const used = new Set<number>([...retired, ...reserved, ...(onPage ?? [])]);
   for (const c of arr) if (typeof c.markNum === 'number') used.add(c.markNum);
   let n = 1;
   while (used.has(n)) n++;
+  reserved.add(n);
   markSeq = n;
   await persist();
   return n;
+}
+
+/** Give back a number from nextMarkNum that was never used (the capture failed). */
+export function releaseMarkNum(n: number | undefined): void {
+  if (typeof n === 'number') reserved.delete(n);
+}
+
+/** Never hand this number out again: its mark may still be on a note. */
+export async function retireMarkNum(n: number | undefined): Promise<void> {
+  if (typeof n !== 'number') return;
+  await load();
+  if (!retired.includes(n)) retired.push(n);
+  await persist();
 }
 
 /** A short, reasonably unique id (device code; Date/Math are fine here). */

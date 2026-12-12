@@ -30,7 +30,7 @@ import {leavePlugin} from './src/bubble';
 import {allTitles} from './src/notetoc';
 
 const SCALE: Record<string, number> = {S: 1, M: 1.18, L: 1.4, XL: 1.7};
-const SUPERHUBONE_VERSION = '1.3.9';
+const SUPERHUBONE_VERSION = '1.3.10';
 
 const {DashboardNative} = NativeModules;
 
@@ -185,7 +185,7 @@ function DashboardScreen(): React.JSX.Element {
   };
   // One block. In 'fixed' mode a non-spacer, non-collapsed block gets a set height
   // and scrolls inside; otherwise it takes its natural height.
-  const renderZone = (z: DashboardConfig['zones'][number], i: number, cols = columns) => {
+  const renderZone = (z: DashboardConfig['zones'][number], i: number, cols = columns, full = false) => {
     const el = (
       <ZoneView
         zone={z}
@@ -198,6 +198,7 @@ function DashboardScreen(): React.JSX.Element {
         onToggleCollapse={toggleCollapse}
         showIcons={cfg!.showIcons}
         columns={cols}
+        full={full}
       />
     );
     // Fixed mode reserves each block's slot height; INCLUDING when collapsed, so
@@ -335,7 +336,7 @@ function DashboardScreen(): React.JSX.Element {
       {cfg && page === 'favourites' && <FavouritesPage paths={favPaths} nonce={nonce} preferNoteCover={cfg.home.preferNoteCover} font={fontFamily} s={ts.s} />}
       {cfg && !page && focused && (
         <ScrollView style={{flex: 1}}>
-          <View style={{paddingHorizontal: 4}}>{renderZone(focused, focus!, 1)}</View>
+          <View style={{paddingHorizontal: 4}}>{renderZone(focused, focus!, 1, true)}</View>
         </ScrollView>
       )}
       {cfg && !page && !focused && (

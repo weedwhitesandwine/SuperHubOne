@@ -393,31 +393,57 @@ export async function clearTodoCheck(clip: Clip): Promise<boolean> {
  * (one getElements, no deep scan); anything not found there is left alone, and the
  * handwriting itself is never touched.
  */
-export async function removeClipMarks(clip: Clip): Promise<void> {
+/** Take a clip's marks off its note. Returns true when nothing of the "#N" label is
+ *  left to clash with a new to-do (removed, or there was none); false when the label
+ *  could not be found or removed, so the caller keeps its number out of use. */
+export async function removeClipMarks(clip: Clip): Promise<boolean> {
   const hasMark = typeof clip.markNum === 'number';
-  if (!hasMark && !clip.boxRect) return;
+  const frame = clip.frameRect ?? (!hasMark ? clip.boxRect : undefined);
+  if (!hasMark && !frame) return true;
   try {
     const t = await resolveClipTarget(clip.sourcePath, clip.sourcePageId, clip.sourcePage);
-    if (!/\.note$/i.test(t.path) || t.page < 0) return;
+    if (!/\.note$/i.test(t.path) || t.page < 0) return !hasMark;
     const els: any[] = unwrap<any[]>(await PluginFileAPI.getElements(t.page, t.path)) ?? [];
     try {
-      const nums = hasMark ? await todoMarkElements(els, clip) : await frameElements(els, clip.boxRect!);
+      const nums = [...(hasMark ? await todoMarkElements(els, clip) : []), ...(frame ? await frameElements(els, frame) : [])];
       if (!nums.length) {
         mlog(`${clip.id}: remove marks — nothing found on page ${t.page}`);
-        return;
+        return !hasMark;
       }
-      nums.sort((a, b) => b - a); // highest index first
-      const r: any = await PluginFileAPI.deleteElements(t.path, t.page, nums);
-      mlog(`${clip.id}: removed ${nums.length} mark element(s) ok=${r === true || !!(r && r.success)}`);
+      const sorted = [...new Set(nums)].sort((a, b) => b - a); // highest index first
+      const r: any = await PluginFileAPI.deleteElements(t.path, t.page, sorted);
+      const ok = r === true || !!(r && r.success);
+      mlog(`${clip.id}: removed ${sorted.length} mark element(s) ok=${ok}`);
+      return ok;
     } finally {
       await recycleAll(els);
     }
   } catch (e: any) {
     mlog(`${clip.id}: removeClipMarks failed: ${e && e.message}`);
+    return !hasMark;
   }
 }
 
-type Line = {num: number; x1: number; y1: number; x2: number; y2: number};
+/** The "#N" numbers already written on a note page (so a new to-do never repeats one). */
+export async function labelNumsOnPage(path: string, page: number): Promise<Set<number>> {
+  const out = new Set<number>();
+  try {
+    const els: any[] = unwrap<any[]>(await PluginFileAPI.getElements(page, path)) ?? [];
+    try {
+      for (const e of els) {
+        const m = e && (e.type === 500 || e.type === 501 || e.type === 502) && e.textBox && /^#(\d+)$/.exec((e.textBox.textContentFull ?? '').trim());
+        if (m) out.add(Number(m[1]));
+      }
+    } finally {
+      await recycleAll(els);
+    }
+  } catch {
+    /* unknown: the other checks still apply */
+  }
+  return out;
+}
+
+type Line = {num: number; x1: number; y1: number; x2: number; y2: number; w?: number};
 
 async function straightLines(els: any[]): Promise<Line[]> {
   const out: Line[] = [];
@@ -427,7 +453,7 @@ async function straightLines(els: any[]): Promise<Line[]> {
     if (pts.length < 2) continue;
     const a = pts[0];
     const b = pts[pts.length - 1];
-    out.push({num: e.numInPage, x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y)});
+    out.push({num: e.numInPage, x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y), w: typeof e.geometry.penWidth === 'number' ? e.geometry.penWidth : undefined});
   }
   return out;
 }
@@ -446,10 +472,12 @@ async function todoMarkElements(els: any[], clip: Clip): Promise<number[]> {
   let boxNum = -1;
   let best = Infinity;
   for (const e of els) {
-    if (!e || e.type !== 700 || typeof e.numInPage !== 'number') continue;
+    if (!e || e.type !== 700 || e.geometry?.type !== 'GEO_polygon' || typeof e.numInPage !== 'number') continue;
     const b = boxOfPoints(await samplePoints(e.geometry?.points, 64));
     if (!b || !isBoxSize(b)) continue;
     const c = centre(b);
+    // ours sits level with its label (a shape of the user's above or below is not it)
+    if (Math.abs(c.y - (lr.top + lr.bottom) / 2) > 40) continue;
     const d = Math.hypot(c.x - lr.left, c.y - (lr.top + lr.bottom) / 2);
     if (d < best && d < 160) {
       best = d;
@@ -480,6 +508,9 @@ async function todoMarkElements(els: any[], clip: Clip): Promise<number[]> {
       if (near(l.y1, u.y, 6) && near(l.x1, u.x1, 6) && near(l.x2, u.x2, 6)) under = l;
       continue;
     }
+    // No stored underline (a to-do from before 1.3.6): only a line drawn the way ours
+    // is (pen width 200) can be it, never one of the user's own lines.
+    if (l.w !== 200) continue;
     if (l.y1 <= cy || l.y1 > cy + 400) continue;
     const afterLabel = near(l.x1, lr.right + 12, 40);
     const beforeBox = box ? near(l.x2, box.x1 - 16, 40) : false;

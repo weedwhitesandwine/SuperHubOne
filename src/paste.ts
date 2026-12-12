@@ -194,16 +194,10 @@ async function placeImage(
 }
 
 /**
- * Paste a handwriting clip as an image, inserted TWICE and exactly superimposed.
- *
- * Why twice: measured on a Manta, when a lasso selection contains a SINGLE
- * picture the note app treats the lasso box as that picture's resize frame, so
- * merely dragging it rewrites its rect and the image loses a few percent every
- * move (unreadable after 4-5). The moment the selection holds more than one
- * element the app only translates the group, which is why handwriting (dozens of
- * strokes) never suffers. A pixel-identical second copy is invisible and makes
- * the selection a group whatever the user lassos. This is a firmware workaround,
- * not a preference, so it is ALWAYS on.
+ * Paste a handwriting clip as a picture: the fallback for a clip with no saved ink
+ * (.sticker) or when insertSticker fails. It used to be inserted twice, superimposed,
+ * because a lasso around a single picture resizes it a little on every move; the second
+ * insert crashed the Notes app on firmware 3.31, so it goes in once.
  */
 async function insertLockedImage(clip: Clip, pageSize: {width: number; height: number}): Promise<boolean> {
   // The twin is gone (1.3.7): on firmware 3.31 the SECOND insertImage of the same
@@ -260,7 +254,11 @@ async function insertBacklink(clip: Clip, targetPath: string, currentPath: strin
     const label = '↩ ' + noteTitle(targetPath) + (effectivePage >= 0 ? ' p.' + (effectivePage + 1) : '');
     const FS = 22; // small: it's a footnote under the clip, not a heading (was 40)
     const h = 40;
-    const textW = Math.round(label.length * FS * 0.6) + 60; // as wide as its words
+    // As wide as its words: a Latin letter is about 0.6 of the font size, a Japanese or
+    // Chinese character (or a full-width one) about 1.0.
+    let units = 0;
+    for (const ch of label) units += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(ch) || ch.codePointAt(0)! > 0xffff ? 1.05 : 0.6;
+    const textW = Math.max(160, Math.round(units * FS) + 60);
     let left: number;
     let top: number;
     let w: number;
@@ -416,10 +414,11 @@ export async function pasteClip(clip: Clip, preferText = !!(clip.text && clip.te
       try {
         noteSize = unwrapR(await PluginFileAPI.getPageSize(path, pageNum)) || null;
       } catch {}
-      if (noteSize && noteSize.width > 0 && noteSize.height > 0) linkSize = noteSize;
-      const s = await insertStickerClip(clip, path, pageNum, linkSize);
+      const inNote = noteSize && noteSize.width > 0 && noteSize.height > 0 ? noteSize : pageSize;
+      const s = await insertStickerClip(clip, path, pageNum, inNote);
       if (s.ok) {
         ok = true;
+        linkSize = inNote; // the sticker's rect is in the notebook's space; a picture's is the screen's
         viaSticker = true;
         anchorRect = s.rect; // the sticker's own bbox (getLastElement can't see it)
       } else {

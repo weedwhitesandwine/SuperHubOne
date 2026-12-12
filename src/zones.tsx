@@ -18,10 +18,17 @@ import {openPath} from './home';
 import {loadIndex, loadKeywords, loadTitles, loadStarredFiles, loadStats, buildIndex, runSearch, warmSearch, IndexData, IndexEntry, KwEntry, TitleHit} from './searchIndex';
 import {plog, timed} from './perf';
 import {ClockFace} from './clock';
-import {Clip, listClips, deleteClip, setClipDone, setClipKind, reanchorClip, setClipLabels, allClipLabels, updateClipSource} from './clips';
+import {Clip, listClips, deleteClip, setClipDone, setClipKind, reanchorClip, setClipLabels, allClipLabels, updateClipSource, retireMarkNum} from './clips';
 import {pasteClip} from './paste';
 import {resolveClipTarget, pageIdAt} from './notepage';
 import {writeTodoCheck, clearTodoCheck, deepFindMark, drawCheckInBox, eraseCheckInBox, removeClipMarks, normalizeTodoMark} from './todomark';
+
+/** Take a clip's marks off its note; if its "#N" could not be confirmed gone, never
+ *  give that number to a new to-do (it would match the old mark). */
+async function clearMarks(c: Clip): Promise<void> {
+  const gone = await removeClipMarks(c).catch(() => false);
+  if (!gone) await retireMarkNum(c.markNum).catch(() => {});
+}
 
 const {DashboardNative} = NativeModules;
 // Re-entrancy guard for a clip's tap-to-open (its resolve is async and may scan
@@ -108,6 +115,7 @@ export function ZoneView({
   onToggleCollapse,
   showIcons,
   columns,
+  full,
 }: {
   zone: Zone;
   scan: ScanSettings;
@@ -119,6 +127,8 @@ export function ZoneView({
   onToggleCollapse?: (i: number) => void;
   showIcons?: boolean;
   columns?: number;
+  /** Opened on its own, full screen, rather than as a block in the list. */
+  full?: boolean;
 }) {
   // Battery: a collapsed block shows only its header, so it isn't mounted at all
   // (no scan, no index, no walk, no timer, no "Refresh all"). Expanding it mounts
@@ -149,9 +159,9 @@ export function ZoneView({
       case 'nav':
         return <NavZone zone={zone} theme={theme} ts={ts} nonce={nonce} />;
       case 'clips':
-        return <ClipsZone zone={zone} theme={theme} ts={ts} nonce={nonce} columns={columns} />;
+        return <ClipsZone zone={zone} theme={theme} ts={ts} nonce={nonce} columns={columns} full={full} />;
       case 'todo':
-        return <TodoZone zone={zone} theme={theme} ts={ts} nonce={nonce} columns={columns} />;
+        return <TodoZone zone={zone} theme={theme} ts={ts} nonce={nonce} columns={columns} full={full} />;
       case 'toc':
         return <TocZone zone={zone} theme={theme} ts={ts} nonce={nonce} />;
       case 'spacer':
@@ -485,6 +495,24 @@ function pageStyles(s: number): PageStyles {
 }
 
 /** The page heading: a square icon tile, the page name beside it, a count on the right, a line under it all. */
+/** Note Clips and To-do opened full screen (a home button) get the page heading; as a
+ *  block in the list (home screen off) they keep the block frame, so they can be
+ *  folded like every other block and follow the look. */
+function PageShell({full, theme, ts, icon, title, count, P, ff, children}: {full?: boolean; theme: Theme; ts: TScale; icon: string; title: string; count?: string; P: PageStyles; ff: any; children: React.ReactNode}) {
+  if (!full)
+    return (
+      <ZoneFrame theme={theme} hs={ts.hs} font={ts.font} title={title} meta={count}>
+        {children}
+      </ZoneFrame>
+    );
+  return (
+    <View style={{paddingHorizontal: 8}}>
+      <PageTitle icon={icon} title={title} count={count} P={P} ff={ff} />
+      {children}
+    </View>
+  );
+}
+
 function PageTitle({icon, title, count, P, ff}: {icon: string; title: string; count?: string; P: PageStyles; ff: any}) {
   return (
     <View style={P.headRow}>
@@ -517,7 +545,7 @@ function LabelFilter({labels, hasUnlabeled, active, onToggle, onAll, P, ff}: {la
 }
 
 // ---- Clips (snippets lassoed from notes → "Add to Dashboard") -------------
-function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type: 'clips'}>; theme: Theme; ts: TScale; nonce?: number; columns?: number}) {
+function ClipsZone({zone, theme, ts, nonce, columns, full}: {zone: Extract<Zone, {type: 'clips'}>; theme: Theme; ts: TScale; nonce?: number; columns?: number; full?: boolean}) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [editing, setEditing] = useState<Clip | null>(null);
   // e-ink: the newest clip's thumbnail can paint as a black smear on first
@@ -609,7 +637,7 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
     const marked = !!c && (typeof c.markNum === 'number' || !!c.boxRect);
     const ok = await NativeUIUtils.showRattaDialog(marked ? 'Delete this clip? What SuperHubOne drew around it on the note is taken off too.' : 'Delete this clip?', 'Cancel', 'Delete', false).catch(() => false);
     if (ok) {
-      if (c) await removeClipMarks(c).catch(() => {});
+      if (c) await clearMarks(c);
       await deleteClip(id);
       reload();
     }
@@ -625,8 +653,7 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
   };
 
   return (
-    <View style={{paddingHorizontal: 8}}>
-      <PageTitle icon="clips" title={zoneTitle(zone.title, 'Note Clips')} count={visible.length ? `${visible.length} clip${visible.length === 1 ? '' : 's'}` : undefined} P={P} ff={ff} />
+    <PageShell full={full} theme={theme} ts={ts} icon="clips" title={zoneTitle(zone.title, 'Note Clips')} count={visible.length ? `${visible.length} clip${visible.length === 1 ? '' : 's'}` : undefined} P={P} ff={ff}>
       {shown.length === 0 && <Text style={[P.empty, ff]}>No clips yet: lasso something in a note and tap “SuperHubOne Clip”.</Text>}
       {shown.length > 0 && visible.length === 0 && <Text style={[P.empty, ff]}>No clips match the label filter.</Text>}
       <LabelFilter labels={presentLabels} hasUnlabeled={hasUnlabeled} active={activeLabels} onToggle={toggleLabelFilter} onAll={() => setActiveLabels(new Set())} P={P} ff={ff} />
@@ -649,7 +676,7 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
         ))
       )}
       {editing && <ClipLabelEditor clip={editing} font={ts.font} P={P} onSave={saveLabels} onClose={() => setEditing(null)} />}
-    </View>
+    </PageShell>
   );
 }
 
@@ -658,7 +685,7 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
  *  content, paste, labels) plus a tick-box; "Open" is the working list and "Done"
  *  the archive, which is where finished tasks can be cleared. A to-do is never
  *  deleted automatically (see addClip's prune). */
-function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type: 'todo'}>; theme: Theme; ts: TScale; nonce?: number; columns?: number}) {
+function TodoZone({zone, theme, ts, nonce, columns, full}: {zone: Extract<Zone, {type: 'todo'}>; theme: Theme; ts: TScale; nonce?: number; columns?: number; full?: boolean}) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [editing, setEditing] = useState<Clip | null>(null);
   const [repaint, setRepaint] = useState(0);
@@ -831,7 +858,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
     const ok = await NativeUIUtils.showRattaDialog('Delete this to-do? Its box, number and underline are taken off the note too.', 'Cancel', 'Delete', false).catch(() => false);
     if (!ok) return;
     const c = clips.find(x => x.id === id);
-    if (c) await removeClipMarks(c).catch(() => {});
+    if (c) await clearMarks(c);
     await deleteClip(id);
     reload();
   };
@@ -839,7 +866,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
     const ok = await NativeUIUtils.showRattaDialog(`Delete ${doneCount} finished to-do${doneCount > 1 ? 's' : ''}?`, 'Cancel', 'Delete', false).catch(() => false);
     if (!ok) return;
     for (const c of sorted.filter(x => x.done)) {
-      await removeClipMarks(c).catch(() => {});
+      await clearMarks(c);
       await deleteClip(c.id);
     }
     reload();
@@ -868,8 +895,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
   );
 
   return (
-    <View style={{paddingHorizontal: 8}}>
-      <PageTitle icon="todo" title={zoneTitle(zone.title, 'To-do')} count={openCount ? `${openCount} to do` : undefined} P={P} ff={ff} />
+    <PageShell full={full} theme={theme} ts={ts} icon="todo" title={zoneTitle(zone.title, 'To-do')} count={openCount ? `${openCount} to do` : undefined} P={P} ff={ff}>
       {sorted.length === 0 && <Text style={[P.empty, ff]}>No to-dos yet: lasso something in a note and tap “SuperHubOne To-do”.</Text>}
       {sorted.length > 0 && (
         <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6}}>
@@ -925,7 +951,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
           </View>
         </Modal>
       )}
-    </View>
+    </PageShell>
   );
 }
 
