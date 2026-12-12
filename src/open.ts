@@ -90,20 +90,29 @@ async function openViaSdk(path: string, sdkPage: number): Promise<boolean> {
     try {
       await withTimeout(PluginFileAPI.openFile(path, -1), 3000);
     } catch {}
+    // openFile doesn't always bring it forward: with Supernote's To-Do app on top, the page turned
+    // out of sight and the To-Do app stayed in front (12 Dec 2026). Bring the app forward ourselves.
+    await toFront(path);
     return true;
   }
   try {
     const res: any = await withTimeout(PluginFileAPI.openFile(path, sdkPage), 3000);
-    if (res === true) return true;
-    if (res && typeof res === 'object') {
-      if (res.success === false) return false;
-      // APIResponse success (or a bare object with no error) → opened.
-      return res.success === true || res.error == null;
-    }
-    return false;
+    let ok = false;
+    if (res === true) ok = true;
+    else if (res && typeof res === 'object' && res.success !== false) ok = res.success === true || res.error == null; // APIResponse success, or a bare object with no error
+    if (ok) await toFront(path);
+    return ok;
   } catch {
     return false;
   }
+}
+
+/** Make sure the app showing `path` is the one in front (see openViaSdk). */
+async function toFront(path: string): Promise<void> {
+  const pkg = /\.note$/i.test(path) ? 'com.ratta.supernote.note' : 'com.supernote.document';
+  try {
+    await withTimeout(Promise.resolve(DashboardNative?.bringAppToFront?.(pkg)), 1500);
+  } catch {}
 }
 
 /** Open a file target: note editor for .note, Document viewer for .pdf/.epub/…

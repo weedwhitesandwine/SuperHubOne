@@ -107,7 +107,7 @@ export interface ZoneCommon {
  *  on the dashboard block titles. */
 export const ZONE_ICONS: Record<string, string> = {
   shortcuts: '⧉',
-  stars: '★',
+  stars: '⛤',
   keywords: '#',
   apps: '▦',
   recent: '🗒️',
@@ -135,7 +135,7 @@ export const ZONE_LABELS: Record<string, string> = {
   search: 'Search',
   status: 'Device',
   nav: 'Files',
-  clips: 'Clips',
+  clips: 'Note Clips',
   todo: 'To-do',
   toc: 'Contents',
   spacer: 'Empty',

@@ -685,7 +685,7 @@ export function StarredPages({folders, nonce, font, s = 1}: {folders: string[]; 
   const pages = cards?.length ?? 0;
   return (
     <ScrollView style={{flex: 1}}>
-      <PageHeading title="★ Starred pages" sub={cards ? `${pages} page${pages === 1 ? '' : 's'} with a star drawn on them · tap one to open it` : 'looking for stars…'} font={font} s={s} />
+      <PageHeading title="⛤ Starred pages" sub={cards ? `${pages} page${pages === 1 ? '' : 's'} with a star drawn on them · tap one to open it` : 'looking for stars…'} font={font} s={s} />
       <CardGrid cards={cards} font={font} empty="No starred pages yet. Draw a five-point star on a page to add it." s={s} />
     </ScrollView>
   );

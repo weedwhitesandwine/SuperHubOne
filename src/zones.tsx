@@ -21,7 +21,7 @@ import {ClockFace} from './clock';
 import {Clip, listClips, deleteClip, setClipDone, setClipKind, reanchorClip, setClipLabels, allClipLabels, updateClipSource} from './clips';
 import {pasteClip} from './paste';
 import {resolveClipTarget, pageIdAt} from './notepage';
-import {writeTodoCheck, clearTodoCheck, deepFindMark, drawCheckInBox, eraseCheckInBox, untrackTodoMark, normalizeTodoMark} from './todomark';
+import {writeTodoCheck, clearTodoCheck, deepFindMark, drawCheckInBox, eraseCheckInBox, removeClipMarks, normalizeTodoMark} from './todomark';
 
 const {DashboardNative} = NativeModules;
 // Re-entrancy guard for a clip's tap-to-open (its resolve is async and may scan
@@ -31,6 +31,7 @@ let clipOpening = false;
 import {getStars, setStars, getKeywords, setKeywords, formatScanTime, shouldAutoScan} from './scancache';
 import {cornerRadius, fileGlyph, ThemedButton, ui} from './ui';
 import {NoteFold, useNoteFold} from './notefold';
+import {lookIcon} from './looks/icons';
 
 /** Scaled style overrides for tappable text (bigger targets = fewer mis-taps). */
 export interface TScale {
@@ -248,8 +249,8 @@ function SearchZone({zone, theme, ts, nonce}: {zone: Extract<Zone, {type: 'searc
         <ThemedButton theme={theme} s={ts.s} font={ts.font} disabled={busy} label={busy ? '…' : '↻'} onPress={rebuild} />
       </View>
 
-      <Text style={[ui.metaMono, {marginBottom: 6}]}>
-        {roots && roots.length ? `scope: ${roots.length} folder${roots.length > 1 ? 's' : ''} · ` : ''}"phrase" =exact a|b !x f: kw: {withTitles ? 'title: ' : ''}star: type: approx:
+      <Text style={[ui.empty, {marginBottom: 6}]}>
+        Search note names, keywords{withTitles ? ', headings' : ''} and folders{roots && roots.length ? ` in ${roots.length} chosen folder${roots.length > 1 ? 's' : ''}` : ''}.
       </Text>
 
       {q.length > 0 && total === 0 && !busy && (
@@ -432,6 +433,89 @@ function NavZone({zone, theme, ts, nonce}: {zone: Extract<Zone, {type: 'nav'}>; 
   );
 }
 
+// ---- Note Clips and To-do pages: shared look ------------------------------
+/** Sizes for the Note Clips and To-do pages, at text size `s` (Settings → Text
+ *  size on SuperHubOne pages; the default M is 1.18). */
+function makePageStyles(s: number) {
+  const n = (v: number) => Math.round(v * s); // the heading
+  const m = (v: number) => Math.round(v * s * 0.8); // everything under it (the heading keeps its size, the rest is a size smaller)
+  const chip = {fontSize: m(15), color: '#000000', borderWidth: 1.2, borderColor: '#000000', borderRadius: 999, paddingHorizontal: m(12), paddingVertical: m(3), marginRight: m(8), marginBottom: m(6), overflow: 'hidden' as const};
+  const tab = {fontSize: m(17), color: '#000000', borderWidth: 1.5, borderColor: '#000000', borderRadius: 999, paddingHorizontal: m(17), paddingVertical: m(6), marginRight: m(9), marginBottom: m(6), overflow: 'hidden' as const};
+  const check = {width: m(30), height: m(30), borderWidth: 2.2, borderColor: '#000000', borderRadius: 6, alignItems: 'center' as const, justifyContent: 'center' as const, marginRight: m(12)};
+  return StyleSheet.create({
+    headRow: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#000000', paddingBottom: n(12), marginTop: 6, marginBottom: n(14)},
+    tile: {width: n(60), height: n(60), borderRadius: n(14), backgroundColor: '#ececec', alignItems: 'center', justifyContent: 'center', marginRight: n(15)},
+    tileIcon: {width: n(38), height: n(38)},
+    title: {fontSize: Math.round(36 * Math.min(s, 1.4)), fontWeight: '700', color: '#000000'},
+    count: {fontSize: n(17), color: '#333333', marginLeft: 'auto', paddingLeft: n(12)},
+    empty: {fontSize: m(16), lineHeight: m(23), color: '#333333', paddingVertical: m(10)},
+    chip,
+    chipOn: {...chip, color: '#ffffff', backgroundColor: '#000000'},
+    chipAdd: {...chip, borderStyle: 'dashed'},
+    tab,
+    tabOn: {...tab, color: '#ffffff', backgroundColor: '#000000'},
+    action: {fontSize: m(16), color: '#000000', borderWidth: 1.2, borderColor: '#000000', borderRadius: 999, paddingHorizontal: m(14), paddingVertical: m(5), marginBottom: m(6), overflow: 'hidden'},
+    card: {borderWidth: 1.5, borderColor: '#000000', borderRadius: 10, backgroundColor: '#ffffff', overflow: 'hidden'},
+    cardHead: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: m(13), paddingVertical: m(9), backgroundColor: '#f2f2f2', borderBottomWidth: 1, borderBottomColor: '#000000'},
+    cardBody: {padding: m(12)},
+    inkFrame: {position: 'relative', width: '100%', padding: m(8), borderWidth: 1, borderColor: '#000000', borderRadius: 8, backgroundColor: '#ffffff'},
+    // Everything on a card's grey strip shares one vertical margin, so the text and the label pills line up.
+    src: {fontSize: m(16), color: '#000000', marginRight: m(10), marginVertical: m(3)},
+    num: {fontSize: m(16), color: '#444444', marginRight: m(10), marginVertical: m(3)},
+    headChip: {...chip, marginTop: m(3), marginBottom: m(3)},
+    headChipAdd: {...chip, borderStyle: 'dashed', marginTop: m(3), marginBottom: m(3)},
+    chevron: {fontSize: m(18), color: '#000000', fontWeight: '700', paddingLeft: m(10)},
+    check,
+    checkOn: {...check, backgroundColor: '#000000'},
+    checkMark: {fontSize: m(21), lineHeight: m(25), color: '#ffffff', fontWeight: '700'},
+    text: {fontSize: m(17), lineHeight: m(23), color: '#000000'},
+    btn: {fontSize: m(17), color: '#000000', fontWeight: '700', borderWidth: 1.8, borderColor: '#000000', borderRadius: 9, paddingHorizontal: m(15), paddingVertical: m(7), marginRight: m(9), marginBottom: m(4), overflow: 'hidden'},
+    del: {fontSize: m(26), color: '#000000', paddingHorizontal: m(6)},
+    modalTitle: {fontSize: m(19), fontWeight: '700', color: '#000000', marginBottom: m(12)},
+    input: {borderWidth: 1, borderColor: '#000000', borderRadius: 8, paddingHorizontal: m(10), paddingVertical: m(6), fontSize: m(16), color: '#000000', backgroundColor: '#ffffff'},
+    link: {fontSize: m(17), color: '#000000', fontWeight: '700'},
+  });
+}
+type PageStyles = ReturnType<typeof makePageStyles>;
+const pageStyleCache = new Map<number, PageStyles>();
+function pageStyles(s: number): PageStyles {
+  let st = pageStyleCache.get(s);
+  if (!st) pageStyleCache.set(s, (st = makePageStyles(s)));
+  return st;
+}
+
+/** The page heading: a square icon tile, the page name beside it, a count on the right, a line under it all. */
+function PageTitle({icon, title, count, P, ff}: {icon: string; title: string; count?: string; P: PageStyles; ff: any}) {
+  return (
+    <View style={P.headRow}>
+      <View style={P.tile}>
+        <Image source={lookIcon('minimal', icon)} style={P.tileIcon} resizeMode="contain" />
+      </View>
+      <Text style={[P.title, ff]} numberOfLines={1}>
+        {title}
+      </Text>
+      {count ? <Text style={[P.count, ff]}>{count}</Text> : null}
+    </View>
+  );
+}
+
+/** Label filter: All, then each label, then "no label". Labels combine with OR. */
+function LabelFilter({labels, hasUnlabeled, active, onToggle, onAll, P, ff}: {labels: string[]; hasUnlabeled: boolean; active: Set<string>; onToggle: (l: string) => void; onAll: () => void; P: PageStyles; ff: any}) {
+  if (!labels.length && !hasUnlabeled) return null;
+  const chip = (key: string, label: string, on: boolean, press: () => void) => (
+    <TouchableOpacity key={key} onPress={press}>
+      <Text style={[on ? P.chipOn : P.chip, ff]}>{on ? '✓ ' : ''}{label}</Text>
+    </TouchableOpacity>
+  );
+  return (
+    <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 8}}>
+      {chip('__all__', 'All', active.size === 0, onAll)}
+      {labels.map(l => chip(l, l, active.has(l), () => onToggle(l)))}
+      {hasUnlabeled && chip('__none__', 'no label', active.has('__none__'), () => onToggle('__none__'))}
+    </View>
+  );
+}
+
 // ---- Clips (snippets lassoed from notes → "Add to Dashboard") -------------
 function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type: 'clips'}>; theme: Theme; ts: TScale; nonce?: number; columns?: number}) {
   const [clips, setClips] = useState<Clip[]>([]);
@@ -489,17 +573,12 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
       : filtered;
 
   const ff = ts.font ? {fontFamily: ts.font} : null;
-  const size = zone.size ?? 'M';
+  const P = pageStyles(ts.s);
   // "By document" sort switches to the grouped, stars-style list (a per-note
-  // header, clips stacked beneath). Grid packs multiple per row ONLY in a
-  // single-column, non-grouped dashboard; otherwise (2/3 columns, or grouped)
-  // clips stack at FULL block width, height following each clip's aspect. Clips
-  // never upscale past their original pixels (maxWidth on the image).
+  // header, clips stacked beneath). Otherwise one card per row, full width; a
+  // clip never upscales past its original pixels (maxWidth on the image).
   const grouped = sort === 'note';
   const textMode = zone.textMode ?? 'hand'; // per-block: handwriting / OCR text / both
-  const isGrid = (zone.display ?? 'grid') === 'grid' && (columns ?? 1) === 1 && !grouped;
-  const perRow = isGrid ? {S: 3, M: 2, L: 1}[size] : 1;
-  const cellW: any = perRow > 1 ? `${Math.floor(100 / perRow)}%` : '100%';
 
   // Interactive label filter: chips for every label present in THIS module's
   // clips (after the config filters), plus a grey "no label" chip. Tap to keep
@@ -526,8 +605,11 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
     });
 
   const del = async (id: string) => {
-    const ok = await NativeUIUtils.showRattaDialog('Delete this clip?', 'Cancel', 'Delete', false).catch(() => false);
+    const c = clips.find(x => x.id === id);
+    const marked = !!c && (typeof c.markNum === 'number' || !!c.boxRect);
+    const ok = await NativeUIUtils.showRattaDialog(marked ? 'Delete this clip? What SuperHubOne drew around it on the note is taken off too.' : 'Delete this clip?', 'Cancel', 'Delete', false).catch(() => false);
     if (ok) {
+      if (c) await removeClipMarks(c).catch(() => {});
       await deleteClip(id);
       reload();
     }
@@ -543,48 +625,31 @@ function ClipsZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type
   };
 
   return (
-    <ZoneFrame theme={theme} hs={ts.hs} font={ts.font} title={zoneTitle(zone.title, 'Clips')} meta={visible.length ? String(visible.length) : undefined}>
-      {shown.length === 0 && <Text style={ui.empty}>No clips yet: lasso a note and tap “Dashboard Clip”.</Text>}
-      {shown.length > 0 && visible.length === 0 && <Text style={ui.empty}>No clips match the label filter.</Text>}
-      {(presentLabels.length > 0 || hasUnlabeled) && (
-        <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6}}>
-          {presentLabels.map(l => {
-            const on = activeLabels.has(l);
-            return (
-              <TouchableOpacity key={l} onPress={() => toggleLabelFilter(l)}>
-                <Text style={[on ? ui.clipChipOn : ui.clipChip, ff]}>{on ? '✓ ' : ''}{l}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          {hasUnlabeled && (
-            <TouchableOpacity onPress={() => toggleLabelFilter('__none__')}>
-              <Text style={[activeLabels.has('__none__') ? ui.clipNoLabelOn : ui.clipNoLabel, ff]}>{activeLabels.has('__none__') ? '✓ ' : ''}no label</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
+    <View style={{paddingHorizontal: 8}}>
+      <PageTitle icon="clips" title={zoneTitle(zone.title, 'Note Clips')} count={visible.length ? `${visible.length} clip${visible.length === 1 ? '' : 's'}` : undefined} P={P} ff={ff} />
+      {shown.length === 0 && <Text style={[P.empty, ff]}>No clips yet: lasso something in a note and tap “SuperHubOne Clip”.</Text>}
+      {shown.length > 0 && visible.length === 0 && <Text style={[P.empty, ff]}>No clips match the label filter.</Text>}
+      <LabelFilter labels={presentLabels} hasUnlabeled={hasUnlabeled} active={activeLabels} onToggle={toggleLabelFilter} onAll={() => setActiveLabels(new Set())} P={P} ff={ff} />
       {grouped ? (
         groupClipsByNote(visible).map(([file, cs]) => (
           <View key={file}>
             <Text style={[ui.noteHead, ts.head]}>📄 {noteTitle(file)}</Text>
             {cs.map(c => (
-              <View key={c.id} style={{paddingVertical: 3}}>
-                <ClipCard c={c} ff={ff} textMode={textMode} repaint={repaint} collapsed={collapsedIds.has(c.id)} onToggleCollapse={() => toggleCollapse(c.id)} onEdit={setEditing} onDelete={del} onBridge={toTodo} />
+              <View key={c.id} style={{paddingVertical: 6}}>
+                <ClipCard c={c} ff={ff} P={P} textMode={textMode} repaint={repaint} collapsed={collapsedIds.has(c.id)} onToggleCollapse={() => toggleCollapse(c.id)} onEdit={setEditing} onDelete={del} onBridge={toTodo} />
               </View>
             ))}
           </View>
         ))
       ) : (
-        <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-          {visible.map(c => (
-            <View key={c.id} style={{width: cellW, padding: 4}}>
-              <ClipCard c={c} ff={ff} textMode={textMode} repaint={repaint} showNote collapsed={collapsedIds.has(c.id)} onToggleCollapse={() => toggleCollapse(c.id)} onEdit={setEditing} onDelete={del} onBridge={toTodo} />
-            </View>
-          ))}
-        </View>
+        visible.map(c => (
+          <View key={c.id} style={{paddingVertical: 6}}>
+            <ClipCard c={c} ff={ff} P={P} textMode={textMode} repaint={repaint} showNote collapsed={collapsedIds.has(c.id)} onToggleCollapse={() => toggleCollapse(c.id)} onEdit={setEditing} onDelete={del} onBridge={toTodo} />
+          </View>
+        ))
       )}
-      {editing && <ClipLabelEditor clip={editing} font={ts.font} onSave={saveLabels} onClose={() => setEditing(null)} />}
-    </ZoneFrame>
+      {editing && <ClipLabelEditor clip={editing} font={ts.font} P={P} onSave={saveLabels} onClose={() => setEditing(null)} />}
+    </View>
   );
 }
 
@@ -678,12 +743,9 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
       : mine;
 
   const ff = ts.font ? {fontFamily: ts.font} : null;
-  const size = zone.size ?? 'M';
+  const P = pageStyles(ts.s);
   const grouped = sort === 'note';
   const textMode = zone.textMode ?? 'hand';
-  const isGrid = (zone.display ?? 'list') === 'grid' && (columns ?? 1) === 1 && !grouped;
-  const perRow = isGrid ? {S: 3, M: 2, L: 1}[size] : 1;
-  const cellW: any = perRow > 1 ? `${Math.floor(100 / perRow)}%` : '100%';
 
   const openCount = sorted.filter(c => !c.done).length;
   const doneCount = sorted.filter(c => c.done).length;
@@ -766,10 +828,10 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
     reload();
   };
   const del = async (id: string) => {
-    const ok = await NativeUIUtils.showRattaDialog('Delete this to-do? (its #N marker on the note is removed)', 'Cancel', 'Delete', false).catch(() => false);
+    const ok = await NativeUIUtils.showRattaDialog('Delete this to-do? Its box, number and underline are taken off the note too.', 'Cancel', 'Delete', false).catch(() => false);
     if (!ok) return;
     const c = clips.find(x => x.id === id);
-    if (c && typeof c.markNum === 'number') await untrackTodoMark(c).catch(() => {});
+    if (c) await removeClipMarks(c).catch(() => {});
     await deleteClip(id);
     reload();
   };
@@ -777,7 +839,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
     const ok = await NativeUIUtils.showRattaDialog(`Delete ${doneCount} finished to-do${doneCount > 1 ? 's' : ''}?`, 'Cancel', 'Delete', false).catch(() => false);
     if (!ok) return;
     for (const c of sorted.filter(x => x.done)) {
-      if (typeof c.markNum === 'number') await untrackTodoMark(c).catch(() => {});
+      await removeClipMarks(c).catch(() => {});
       await deleteClip(c.id);
     }
     reload();
@@ -792,6 +854,7 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
     <ClipCard
       c={c}
       ff={ff}
+      P={P}
       textMode={textMode}
       repaint={repaint}
       showNote={showNote}
@@ -805,81 +868,64 @@ function TodoZone({zone, theme, ts, nonce, columns}: {zone: Extract<Zone, {type:
   );
 
   return (
-    <ZoneFrame theme={theme} hs={ts.hs} font={ts.font} title={zoneTitle(zone.title, 'To-do')} meta={openCount ? `${openCount} to do` : undefined}>
-      {sorted.length === 0 && <Text style={ui.empty}>No to-dos yet: lasso something in a note and tap “Dashboard To-do”.</Text>}
+    <View style={{paddingHorizontal: 8}}>
+      <PageTitle icon="todo" title={zoneTitle(zone.title, 'To-do')} count={openCount ? `${openCount} to do` : undefined} P={P} ff={ff} />
+      {sorted.length === 0 && <Text style={[P.empty, ff]}>No to-dos yet: lasso something in a note and tap “SuperHubOne To-do”.</Text>}
       {sorted.length > 0 && (
-        <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 4}}>
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6}}>
           {([['open', `Open${openCount ? ` (${openCount})` : ''}`], ['done', `Done${doneCount ? ` (${doneCount})` : ''}`]] as const).map(([v, label]) => (
             <TouchableOpacity key={v} onPress={() => setView(v)}>
-              <Text style={[view === v ? ui.clipTabOn : ui.clipTab, ff]}>{label}</Text>
+              <Text style={[view === v ? P.tabOn : P.tab, ff]}>{label}</Text>
             </TouchableOpacity>
           ))}
           <View style={{flex: 1}} />
           <TouchableOpacity onPress={syncFromNotes} disabled={syncing}>
-            <Text style={[ui.clipClear, ff]}>{syncing ? '… syncing' : '↻ Check notes'}</Text>
+            <Text style={[P.action, ff]}>{syncing ? '… checking' : '↻ Check notes'}</Text>
           </TouchableOpacity>
           {view === 'done' && doneCount > 0 && (
-            <TouchableOpacity onPress={clearDone} style={{marginLeft: 12}}>
-              <Text style={[ui.clipClear, ff]}>🗑 Clear done ({doneCount})</Text>
+            <TouchableOpacity onPress={clearDone} style={{marginLeft: 10}}>
+              <Text style={[P.action, ff]}>Clear done ({doneCount})</Text>
             </TouchableOpacity>
           )}
         </View>
       )}
-      {sorted.length > 0 && inView.length === 0 && <Text style={ui.empty}>{view === 'open' ? 'Nothing left to do. 🎉' : 'No finished to-dos yet.'}</Text>}
-      {inView.length > 0 && visible.length === 0 && <Text style={ui.empty}>No to-dos match the label filter.</Text>}
-      {(presentLabels.length > 0 || hasUnlabeled) && (
-        <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6}}>
-          {presentLabels.map(l => {
-            const on = activeLabels.has(l);
-            return (
-              <TouchableOpacity key={l} onPress={() => toggleLabelFilter(l)}>
-                <Text style={[on ? ui.clipChipOn : ui.clipChip, ff]}>{on ? '✓ ' : ''}{l}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          {hasUnlabeled && (
-            <TouchableOpacity onPress={() => toggleLabelFilter('__none__')}>
-              <Text style={[activeLabels.has('__none__') ? ui.clipNoLabelOn : ui.clipNoLabel, ff]}>{activeLabels.has('__none__') ? '✓ ' : ''}no label</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
+      {sorted.length > 0 && inView.length === 0 && <Text style={[P.empty, ff]}>{view === 'open' ? 'Nothing left to do. 🎉' : 'No finished to-dos yet.'}</Text>}
+      {inView.length > 0 && visible.length === 0 && <Text style={[P.empty, ff]}>No to-dos match the label filter.</Text>}
+      <LabelFilter labels={presentLabels} hasUnlabeled={hasUnlabeled} active={activeLabels} onToggle={toggleLabelFilter} onAll={() => setActiveLabels(new Set())} P={P} ff={ff} />
       {grouped ? (
         groupClipsByNote(visible).map(([file, cs]) => (
           <View key={file}>
             <Text style={[ui.noteHead, ts.head]}>📄 {noteTitle(file)}</Text>
             {cs.map(c => (
-              <View key={c.id} style={{paddingVertical: 3}}>
+              <View key={c.id} style={{paddingVertical: 6}}>
                 {card(c)}
               </View>
             ))}
           </View>
         ))
       ) : (
-        <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-          {visible.map(c => (
-            <View key={c.id} style={{width: cellW, padding: 4}}>
-              {card(c, true)}
-            </View>
-          ))}
-        </View>
+        visible.map(c => (
+          <View key={c.id} style={{paddingVertical: 6}}>
+            {card(c, true)}
+          </View>
+        ))
       )}
-      {editing && <ClipLabelEditor clip={editing} font={ts.font} onSave={saveLabels} onClose={() => setEditing(null)} />}
+      {editing && <ClipLabelEditor clip={editing} font={ts.font} P={P} onSave={saveLabels} onClose={() => setEditing(null)} />}
       {scanning && (
         <Modal transparent animationType="fade" visible onRequestClose={() => (cancelScan.current = true)}>
           <View style={{flex: 1, backgroundColor: '#00000066', alignItems: 'center', justifyContent: 'center'}}>
             <View style={{backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: '#000000', borderRadius: 12, padding: 20, minWidth: 230, alignItems: 'center'}}>
-              <Text style={[ui.itemText, ff, {fontWeight: '700', marginBottom: 6}]}>Searching for #{scanning.num}…</Text>
-              {scanning.note ? <Text style={[ui.metaMono, ff, {marginBottom: 4}]} numberOfLines={1}>{scanning.note}</Text> : null}
-              <Text style={[ui.metaMono, ff, {marginBottom: 14}]}>{scanning.done}/{scanning.total || '…'} pages</Text>
+              <Text style={[P.text, ff, {fontWeight: '700', marginBottom: 6}]}>Searching for #{scanning.num}…</Text>
+              {scanning.note ? <Text style={[P.src, ff, {marginBottom: 4}]} numberOfLines={1}>{scanning.note}</Text> : null}
+              <Text style={[P.src, ff, {marginBottom: 14}]}>{scanning.done}/{scanning.total || '…'} pages</Text>
               <TouchableOpacity onPress={() => (cancelScan.current = true)} hitSlop={{top: 10, bottom: 10, left: 16, right: 16}}>
-                <Text style={[ui.clipBtn, ff]}>■ Stop</Text>
+                <Text style={[P.btn, ff]}>■ Stop</Text>
               </TouchableOpacity>
             </View>
           </View>
         </Modal>
       )}
-    </ZoneFrame>
+    </View>
   );
 }
 
@@ -901,7 +947,7 @@ function groupClipsByNote(clips: Clip[]): [string, Clip[]][] {
  *  header stays visible when collapsed, so a long list reads as a compact index.
  *  In the grouped ("by document") view the note name lives in the group header,
  *  so `showNote` is omitted and only the page shows. */
-function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollapse, onEdit, onDelete, onBridge, onToggleDone}: {c: Clip; ff: any; textMode: 'hand' | 'ocr' | 'both'; repaint: number; showNote?: boolean; collapsed: boolean; onToggleCollapse: () => void; onEdit: (c: Clip) => void; onDelete: (id: string) => void; onBridge: (c: Clip) => void; onToggleDone?: (c: Clip) => void}) {
+function ClipCard({c, ff, P, textMode, repaint, showNote, collapsed, onToggleCollapse, onEdit, onDelete, onBridge, onToggleDone}: {c: Clip; ff: any; P: PageStyles; textMode: 'hand' | 'ocr' | 'both'; repaint: number; showNote?: boolean; collapsed: boolean; onToggleCollapse: () => void; onEdit: (c: Clip) => void; onDelete: (id: string) => void; onBridge: (c: Clip) => void; onToggleDone?: (c: Clip) => void}) {
   // Per-block display: 'hand' = image; 'ocr' = text (image fallback when no
   // text yet); 'both' = image + text. Paste follows the same preference.
   const hasText = !!(c.text && c.text.trim());
@@ -936,9 +982,9 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
     }
   };
   return (
-    <View style={ui.clipCard}>
+    <View style={P.card}>
       {/* Header: source note/page + labels; tap toggles the body. */}
-      <TouchableOpacity style={ui.clipCardHead} activeOpacity={0.7} onPress={onToggleCollapse}>
+      <TouchableOpacity style={P.cardHead} activeOpacity={0.7} onPress={onToggleCollapse}>
         {onToggleDone && (
           // Ticking the box must not also collapse the card.
           <TouchableOpacity
@@ -947,19 +993,19 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
               onToggleDone(c);
             }}
             hitSlop={{top: 10, bottom: 10, left: 10, right: 6}}>
-            <View style={c.done ? ui.clipCheckOn : ui.clipCheck}>{c.done ? <Text style={ui.clipCheckMark}>✓</Text> : null}</View>
+            <View style={c.done ? P.checkOn : P.check}>{c.done ? <Text style={P.checkMark}>✓</Text> : null}</View>
           </TouchableOpacity>
         )}
         <View style={{flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'}}>
-          <Text style={[ui.metaMono, ff, struck, {marginRight: 6}]} numberOfLines={1}>
-            {showNote ? noteTitle(c.sourcePath) + (c.sourcePage >= 0 ? ` · p.${c.sourcePage + 1}` : '') : c.sourcePage >= 0 ? `p.${c.sourcePage + 1}` : ''}
+          <Text style={[P.src, ff, struck]} numberOfLines={1}>
+            {showNote ? noteTitle(c.sourcePath) + (c.sourcePage >= 0 ? ` · page ${c.sourcePage + 1}` : '') : c.sourcePage >= 0 ? `page ${c.sourcePage + 1}` : ''}
           </Text>
           {typeof c.markNum === 'number' && (
-            // The on-note marker id, shown discreetly so the note<->dashboard link is legible.
-            <Text style={[ui.metaMono, ff, {marginRight: 6, color: '#9a9a9a'}]}>#{c.markNum}</Text>
+            // The #N written beside the to-do on the note, so the two can be matched up.
+            <Text style={[P.num, ff]}>#{c.markNum}</Text>
           )}
           {c.labels.map(l => (
-            <Text key={l} style={[ui.clipChip, ff]}>{l}</Text>
+            <Text key={l} style={[P.headChip, ff]}>{l}</Text>
           ))}
           <TouchableOpacity
             onPress={e => {
@@ -967,14 +1013,14 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
               onEdit(c);
             }}
             hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
-            <Text style={[ui.clipChipAdd, ff]}>🏷 +</Text>
+            <Text style={[P.headChipAdd, ff]}>+ Label</Text>
           </TouchableOpacity>
         </View>
-        <Text style={ui.clipChevron}>{collapsed ? '▸' : '▾'}</Text>
+        <Text style={P.chevron}>{collapsed ? '▸' : '▾'}</Text>
       </TouchableOpacity>
 
       {!collapsed && (
-        <View style={ui.clipCardBody}>
+        <View style={P.cardBody}>
           {/* Content: tap → the source page (follows the clip's PAGEID across
               reorder AND a move to another note; self-heals the stored source). */}
           <TouchableOpacity onPress={openSource} activeOpacity={0.7}>
@@ -982,11 +1028,12 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
               /* The width cap sits on this wrapper: on the Image itself Yoga
                  takes the height from the uncapped 100% width, so a wide clip
                  got a frame as tall as a full-width picture. */
-              <View style={{position: 'relative', width: '100%', maxWidth: c.w ? (c.w * (c.scale ?? 1)) / PixelRatio.get() : 240}}>
+              <View style={[P.inkFrame, {maxWidth: (c.w ? (c.w * (c.scale ?? 1)) / PixelRatio.get() : 240) + P.inkFrame.padding * 2 + 2}]}>
+                {/* The frame has its own padding, so ink that reaches the clip's edge never touches the line. */}
                 <Image
                   key={'clipimg-' + repaint}
                   source={{uri: 'file://' + c.png}}
-                  style={{width: '100%', aspectRatio: c.w && c.h ? c.w / c.h : 1.6, borderWidth: 1, borderColor: '#000000', borderRadius: 6, backgroundColor: '#ffffff'}}
+                  style={{width: '100%', aspectRatio: c.w && c.h ? c.w / c.h : 1.6}}
                   resizeMode="contain"
                 />
                 {/* Handwriting can't be "line-through", so a done to-do gets a
@@ -996,37 +1043,40 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
             )}
             {showText && (
               <View style={[ui.clipTextBox, showImage ? {marginTop: 4} : null]}>
-                <Text style={[ui.clipText, ff, struck]} numberOfLines={6}>
+                <Text style={[P.text, ff, struck]} numberOfLines={6}>
                   {c.text}
                 </Text>
               </View>
             )}
           </TouchableOpacity>
           {/* Actions: Label / Paste on the left, delete ✕ pushed to the far right. */}
-          <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 6}}>
+          <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 10}}>
+            <TouchableOpacity onPress={openSource} hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
+              <Text style={[P.btn, ff]}>Open page</Text>
+            </TouchableOpacity>
             {textMode === 'both' && hasText && hasImage ? (
               // 'both' shows image + text, so offer BOTH paste targets explicitly.
               // Only when there IS an image: a text-only clip (e.g. PDF selection)
               // must not offer "Paste Ink", which would always fail.
               <>
                 <TouchableOpacity onPress={() => runPaste(false)} hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
-                  <Text style={[ui.clipBtn, ff]}>📋 Paste Ink</Text>
+                  <Text style={[P.btn, ff]}>Paste ink</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => runPaste(true)} hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
-                  <Text style={[ui.clipBtn, ff]}>📋 Paste Text</Text>
+                  <Text style={[P.btn, ff]}>Paste text</Text>
                 </TouchableOpacity>
               </>
             ) : (
               <TouchableOpacity onPress={() => runPaste(preferText)} hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
-                <Text style={[ui.clipBtn, ff]}>📋 Paste</Text>
+                <Text style={[P.btn, ff]}>Paste</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity onPress={() => onBridge(c)} hitSlop={{top: 10, bottom: 10, left: 8, right: 8}}>
-              <Text style={[ui.clipBtn, ff]}>{c.kind === 'todo' ? '→ Clip' : '→ To-do'}</Text>
+              <Text style={[P.btn, ff]}>{c.kind === 'todo' ? 'Move to Clips' : 'Move to To-do'}</Text>
             </TouchableOpacity>
             <View style={{flex: 1}} />
             <TouchableOpacity onPress={() => onDelete(c.id)} hitSlop={{top: 10, bottom: 10, left: 12, right: 8}} style={{paddingLeft: 14}}>
-              <Text style={ui.clipDel}>🗑</Text>
+              <Text style={P.del}>🗑</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1038,7 +1088,7 @@ function ClipCard({c, ff, textMode, repaint, showNote, collapsed, onToggleCollap
 /** Deliberate label editor (SSN-style): toggle from the global label set so labels
  *  stay consistent across clips, plus a field to create a new one. A modal, so a
  *  tap can't silently drop a label off the card. */
-function ClipLabelEditor({clip, font, onSave, onClose}: {clip: Clip; font?: string; onSave: (id: string, next: string[]) => void; onClose: () => void}) {
+function ClipLabelEditor({clip, font, P, onSave, onClose}: {clip: Clip; font?: string; P: PageStyles; onSave: (id: string, next: string[]) => void; onClose: () => void}) {
   const [all, setAll] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
   useEffect(() => {
@@ -1059,19 +1109,19 @@ function ClipLabelEditor({clip, font, onSave, onClose}: {clip: Clip; font?: stri
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <TouchableOpacity style={ui.modalScrim} activeOpacity={1} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={ui.modalCard}>
-          <Text style={[ui.modalTitle, ff]}>Labels</Text>
-          <View style={{flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8}}>
-            {options.length === 0 && <Text style={[ui.empty, ff]}>No labels yet: add one below.</Text>}
+        <TouchableOpacity activeOpacity={1} style={[ui.modalCard, {maxWidth: 620, padding: 22}]}>
+          <Text style={[P.modalTitle, ff]}>Labels</Text>
+          <View style={{flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10}}>
+            {options.length === 0 && <Text style={[P.empty, ff]}>No labels yet: add one below.</Text>}
             {options.map(l => (
               <TouchableOpacity key={l} onPress={() => toggle(l)}>
-                <Text style={[sel.has(l) ? ui.clipChipOn : ui.clipChip, ff]}>{sel.has(l) ? '✓ ' : ''}{l}</Text>
+                <Text style={[sel.has(l) ? P.chipOn : P.chip, ff]}>{sel.has(l) ? '✓ ' : ''}{l}</Text>
               </TouchableOpacity>
             ))}
           </View>
           <View style={{flexDirection: 'row', alignItems: 'center'}}>
             <TextInput
-              style={[ui.clipInput, ff, {flex: 1, marginTop: 0}]}
+              style={[P.input, ff, {flex: 1}]}
               value={draft}
               onChangeText={setDraft}
               autoCapitalize="none"
@@ -1081,11 +1131,11 @@ function ClipLabelEditor({clip, font, onSave, onClose}: {clip: Clip; font?: stri
               onSubmitEditing={add}
             />
             <TouchableOpacity onPress={add}>
-              <Text style={[ui.clipAdd, ff, {marginLeft: 10, marginRight: 4}]}>Add</Text>
+              <Text style={[P.btn, ff, {marginLeft: 10, marginRight: 0, marginBottom: 0}]}>Add</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={onClose} style={{alignSelf: 'flex-end', marginTop: 12}}>
-            <Text style={[ui.clipAdd, ff]}>Done</Text>
+          <TouchableOpacity onPress={onClose} style={{alignSelf: 'flex-end', marginTop: 16}}>
+            <Text style={[P.btn, ff, {marginRight: 0}]}>Done</Text>
           </TouchableOpacity>
         </TouchableOpacity>
       </TouchableOpacity>
@@ -1490,7 +1540,7 @@ function StarsZone({zone, scan, theme, ts, sib, nonce}: {zone: Extract<Zone, {ty
   }, [cached, zone, ts, fold.state]);
   return (
     <ZoneFrame theme={theme} hs={ts.hs} font={ts.font} title={zoneTitle(zone.title, 'Stars')} meta={busy ? progress || 'scan…' : meta} onRefresh={() => refresh(true)} refreshing={busy}>
-      {!cached && !busy && <Text style={ui.empty}>(↻ to list stars; first scan is slow, next are fast)</Text>}
+      {!cached && !busy && <Text style={ui.empty}>Tap ↻ to list your starred pages. The first scan is slow.</Text>}
       {cached && cached.notes.length === 0 && <Text style={ui.empty}>No stars found.</Text>}
       {body}
     </ZoneFrame>
@@ -1529,7 +1579,7 @@ function KeywordsZone({zone, scan, theme, ts, sib, nonce}: {zone: Extract<Zone, 
   );
   return (
     <ZoneFrame theme={theme} hs={ts.hs} font={ts.font} title={zoneTitle(zone.title, 'Keywords')} meta={busy ? progress || 'scan…' : meta} onRefresh={() => refresh(true)} refreshing={busy}>
-      {!cached && !busy && <Text style={ui.empty}>(↻ to list keywords; first scan is slow, next are fast)</Text>}
+      {!cached && !busy && <Text style={ui.empty}>Tap ↻ to list your keywords. The first scan is slow.</Text>}
       {cached && cached.hits.length === 0 && <Text style={ui.empty}>No keywords found.</Text>}
       {body}
     </ZoneFrame>

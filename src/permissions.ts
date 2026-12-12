@@ -68,7 +68,7 @@ export async function ensureFilePermissions(): Promise<boolean> {
   try {
     const read = await ensure(
       PERM_FILE_READ,
-      'SuperHubOne reads your notes and folders to build the dashboard (stars, keywords, recent, shortcuts).',
+      'SuperHubOne reads your notes and folders to build your home screen (stars, keywords, recent, shortcuts).',
     );
     const write = await ensure(
       PERM_FILE_WRITE,

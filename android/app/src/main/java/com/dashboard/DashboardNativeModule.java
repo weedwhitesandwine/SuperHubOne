@@ -148,6 +148,34 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
         }
     }
 
+    /**
+     * Bring a running app (by package) to the front, if it isn't there already.
+     * The Supernote's own "which file is open" answer comes from the Notes or
+     * Document app even when another app (Supernote's To-Do, Calendar, Files…)
+     * sits on top of it; jumping to a page in it then happens out of sight. The
+     * plugin host runs as the system user, so it may list and reorder tasks.
+     * Resolves true if that app is now in front.
+     */
+    @ReactMethod
+    public void bringAppToFront(String pkg, Promise promise) {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getReactApplicationContext().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(40);
+            for (int i = 0; i < tasks.size(); i++) {
+                android.app.ActivityManager.RunningTaskInfo t = tasks.get(i);
+                ComponentName top = t.topActivity, base = t.baseActivity;
+                boolean mine = (top != null && pkg.equals(top.getPackageName())) || (base != null && pkg.equals(base.getPackageName()));
+                if (!mine) continue;
+                if (i > 0) am.moveTaskToFront(t.taskId, 0);
+                promise.resolve(true);
+                return;
+            }
+            promise.resolve(false);
+        } catch (Exception e) {
+            promise.resolve(false);
+        }
+    }
+
     /** Open the file manager navigated into a folder. */
     @ReactMethod
     public void openFolder(String folderPath, Promise promise) {

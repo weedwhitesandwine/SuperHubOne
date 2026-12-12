@@ -206,11 +206,11 @@ async function placeImage(
  * not a preference, so it is ALWAYS on.
  */
 async function insertLockedImage(clip: Clip, pageSize: {width: number; height: number}): Promise<boolean> {
+  // The twin is gone (1.3.7): on firmware 3.31 the SECOND insertImage of the same
+  // PNG crashed the note app (OpenCV resize on an empty bitmap), leaving two loose
+  // copies. Only clips without a .sticker reach here, so one picture is enough.
   const first = await placeImage(clip.png, clip, pageSize);
-  if (!first.inserted) return false;
-  // Only twin when we know the exact rect: a misaligned copy would be visible.
-  if (first.rect) await placeImage(clip.png, clip, pageSize, first.rect);
-  return true;
+  return first.inserted;
 }
 
 /** Pixel rect of the just-inserted element (Picture OR text box), read back via
@@ -325,7 +325,8 @@ async function logLasso(step: string): Promise<boolean> {
  *  backlink). ok:false when there's no sticker (older clips) so the caller falls
  *  back to the PNG. */
 async function insertStickerClip(clip: Clip, path: string, page: number, pageSize: {width: number; height: number}): Promise<{ok: boolean; rect: Rect | null}> {
-  const sticker = clip.png.replace(/\.png$/i, '.sticker');
+  // A trimmed clip's picture is clip_<id>.t.png, but its ink is still clip_<id>.sticker.
+  const sticker = clip.png.replace(/(\.t)?\.png$/i, '.sticker');
   try {
     const exists = await DashboardNative?.fileExists?.(sticker);
     if (!exists) {

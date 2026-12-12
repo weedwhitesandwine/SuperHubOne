@@ -39,6 +39,8 @@ export interface Clip {
   /** Where the tick-box was last seen (page pixels), to break ties and to know
    *  where to look for a hand-drawn tick. */
   boxRect?: {left: number; top: number; right: number; bottom: number};
+  /** A to-do's line under the writing, as drawn (page pixels), so deleting the to-do can remove exactly it. */
+  underline?: {x1: number; x2: number; y: number};
   createdAt: number;
   /** Picture already cut down to its ink (clips made before 1.2.5 are trimmed once, on load). */
   trimmed?: boolean;
@@ -244,13 +246,17 @@ export async function allClipLabels(): Promise<string[]> {
 /** Next free "#N" mark number. Small and human-readable on purpose: it is printed
  *  on the note, so it has to stay short. */
 export async function nextMarkNum(): Promise<number> {
+  // The lowest number no clip or to-do still carries (12 Dec 2026: two to-dos
+  // numbered #5 and #6 read as wrong). Deleting a to-do takes its number off the note,
+  // so a freed number can be handed out again.
   const arr = await load();
-  // Guard against a hand-edited file / pre-counter data: never below any existing.
-  let maxExisting = 0;
-  for (const c of arr) if (typeof c.markNum === 'number' && c.markNum > maxExisting) maxExisting = c.markNum;
-  markSeq = Math.max(markSeq, maxExisting) + 1;
+  const used = new Set<number>();
+  for (const c of arr) if (typeof c.markNum === 'number') used.add(c.markNum);
+  let n = 1;
+  while (used.has(n)) n++;
+  markSeq = n;
   await persist();
-  return markSeq;
+  return n;
 }
 
 /** A short, reasonably unique id (device code; Date/Math are fine here). */

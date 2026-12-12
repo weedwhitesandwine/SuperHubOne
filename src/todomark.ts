@@ -27,9 +27,14 @@ import {recycleAll, unwrap} from './starText';
 
 const {DashboardNative} = NativeModules;
 
-/** Must match TODO_BOX_SIDE in index.js (the side we draw). */
-const BOX_SIDE = 44;
-const SIDE_TOL = 12; // matching slack, in page pixels
+/** The tick-box: TODO_BOX_SIDE in index.js is 34 now and was 44 before 1.3.6. Any square
+ *  from 28 to 56 page pixels counts (the old check took 32–56), so boxes on notes from
+ *  either size are still found; the nearest one to the "#N" label is the to-do's. */
+const isBoxSize = (b: Box) => {
+  const w = b.x2 - b.x1;
+  const h = b.y2 - b.y1;
+  return w >= 28 && w <= 56 && h >= 28 && h <= 56 && Math.abs(w - h) <= 6;
+};
 
 function mlog(m: string): void {
   try {
@@ -72,7 +77,7 @@ async function findBoxInEls(els: any[], markNum: number): Promise<Box | null> {
     if (!e || e.type !== 700) continue;
     const pts = await samplePoints(e.geometry?.points, 64);
     const b = boxOfPoints(pts);
-    if (b && Math.abs(b.x2 - b.x1 - BOX_SIDE) <= SIDE_TOL && Math.abs(b.y2 - b.y1 - BOX_SIDE) <= SIDE_TOL) cands.push(b);
+    if (b && isBoxSize(b)) cands.push(b);
   }
   if (!cands.length) return null;
   cands.sort((a, b) => {
@@ -380,33 +385,119 @@ export async function clearTodoCheck(clip: Clip): Promise<boolean> {
 }
 
 /**
- * "Untrack" a to-do on delete: remove ONLY its "#N" label, and only if it's on
- * the to-do's EXPECTED page (one getElements, no deep scan — delete happens on
- * old notes long afterwards and must stay cheap). The frame, tick-box and any
- * check are left in place, so the note still shows it was a to-do; losing the
- * "#N" is the visible "no longer tracked" signal. Silent no-op if the label
- * isn't on the expected page.
+ * Remove everything SuperHubOne drew on the note for a clip or to-do, when it is
+ * deleted (12 Dec 2026: a deleted to-do left its box, "#N" and underline
+ * behind, which looked like a to-do that was still there). For a to-do that is the
+ * "#N" label, its tick-box, the box's two shadow lines, any ✓ we drew in it and the
+ * line under the writing; for a framed clip, the frame. Only on the clip's own page
+ * (one getElements, no deep scan); anything not found there is left alone, and the
+ * handwriting itself is never touched.
  */
-export async function untrackTodoMark(clip: Clip): Promise<void> {
+export async function removeClipMarks(clip: Clip): Promise<void> {
+  const hasMark = typeof clip.markNum === 'number';
+  if (!hasMark && !clip.boxRect) return;
   try {
-    if (typeof clip.markNum !== 'number') return;
     const t = await resolveClipTarget(clip.sourcePath, clip.sourcePageId, clip.sourcePage);
-    const tag = `#${clip.markNum}`;
+    if (!/\.note$/i.test(t.path) || t.page < 0) return;
     const els: any[] = unwrap<any[]>(await PluginFileAPI.getElements(t.page, t.path)) ?? [];
     try {
-      const label = els.find(e => e && (e.type === 500 || e.type === 501 || e.type === 502) && e.textBox && (e.textBox.textContentFull ?? '').trim() === tag);
-      if (!label || typeof label.numInPage !== 'number') {
-        mlog(`${clip.id}: untrack — ${tag} not on expected page ${t.page}, left as is`);
+      const nums = hasMark ? await todoMarkElements(els, clip) : await frameElements(els, clip.boxRect!);
+      if (!nums.length) {
+        mlog(`${clip.id}: remove marks — nothing found on page ${t.page}`);
         return;
       }
-      const r: any = await PluginFileAPI.deleteElements(t.path, t.page, [label.numInPage]);
-      mlog(`${clip.id}: untrack removed ${tag} ok=${r === true || !!(r && r.success)}`);
+      nums.sort((a, b) => b - a); // highest index first
+      const r: any = await PluginFileAPI.deleteElements(t.path, t.page, nums);
+      mlog(`${clip.id}: removed ${nums.length} mark element(s) ok=${r === true || !!(r && r.success)}`);
     } finally {
       await recycleAll(els);
     }
   } catch (e: any) {
-    mlog(`${clip.id}: untrackTodoMark failed: ${e && e.message}`);
+    mlog(`${clip.id}: removeClipMarks failed: ${e && e.message}`);
   }
+}
+
+type Line = {num: number; x1: number; y1: number; x2: number; y2: number};
+
+async function straightLines(els: any[]): Promise<Line[]> {
+  const out: Line[] = [];
+  for (const e of els) {
+    if (!e || e.type !== 700 || e.geometry?.type !== 'straightLine' || typeof e.numInPage !== 'number') continue;
+    const pts = await samplePoints(e.geometry.points, 8);
+    if (pts.length < 2) continue;
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    out.push({num: e.numInPage, x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y)});
+  }
+  return out;
+}
+
+const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+
+/** The elements of a to-do's mark (see drawTodoMark in index.js for how they are laid out). */
+async function todoMarkElements(els: any[], clip: Clip): Promise<number[]> {
+  const tag = `#${clip.markNum}`;
+  const label = els.find(e => e && (e.type === 500 || e.type === 501 || e.type === 502) && e.textBox && (e.textBox.textContentFull ?? '').trim() === tag);
+  if (!label || typeof label.numInPage !== 'number') return [];
+  const nums = [label.numInPage];
+  const lr = label.textBox.textRect;
+  // the tick-box: the 44 px square nearest the label, as findBoxInEls
+  let box: Box | null = null;
+  let boxNum = -1;
+  let best = Infinity;
+  for (const e of els) {
+    if (!e || e.type !== 700 || typeof e.numInPage !== 'number') continue;
+    const b = boxOfPoints(await samplePoints(e.geometry?.points, 64));
+    if (!b || !isBoxSize(b)) continue;
+    const c = centre(b);
+    const d = Math.hypot(c.x - lr.left, c.y - (lr.top + lr.bottom) / 2);
+    if (d < best && d < 160) {
+      best = d;
+      box = b;
+      boxNum = e.numInPage;
+    }
+  }
+  const lines = await straightLines(els);
+  if (box) {
+    nums.push(boxNum);
+    const off = 4;
+    const tol = 8;
+    for (const l of lines) {
+      const shadowRight = near(l.x1, box.x2 + off, tol) && near(l.x2, box.x2 + off, tol) && near(l.y1, box.y1 + off, tol) && near(l.y2, box.y2 + off, tol);
+      const shadowBottom = near(l.y1, box.y2 + off, tol) && near(l.y2, box.y2 + off, tol) && near(l.x1, box.x1 + off, tol) && near(l.x2, box.x2 + off, tol);
+      const check = l.x1 > box.x1 && l.x2 < box.x2 && l.y1 > box.y1 && l.y2 < box.y2;
+      if (shadowRight || shadowBottom || check) nums.push(l.num);
+    }
+  }
+  // the underline: a level line below the box's middle, starting just after the label
+  // (mark left of the writing) or ending just before the box (mark after the writing)
+  const cy = box ? (box.y1 + box.y2) / 2 : (lr.top + lr.bottom) / 2;
+  const u = clip.underline;
+  let under: Line | null = null;
+  for (const l of lines) {
+    if (nums.includes(l.num) || l.y2 - l.y1 > 4 || l.x2 - l.x1 < 30) continue;
+    if (u) {
+      if (near(l.y1, u.y, 6) && near(l.x1, u.x1, 6) && near(l.x2, u.x2, 6)) under = l;
+      continue;
+    }
+    if (l.y1 <= cy || l.y1 > cy + 400) continue;
+    const afterLabel = near(l.x1, lr.right + 12, 40);
+    const beforeBox = box ? near(l.x2, box.x1 - 16, 40) : false;
+    if ((afterLabel || beforeBox) && (!under || l.y1 < under.y1)) under = l;
+  }
+  if (under) nums.push(under.num);
+  return [...new Set(nums)];
+}
+
+/** A framed clip's rectangle: a geometry whose bounds match the frame. */
+async function frameElements(els: any[], r: {left: number; top: number; right: number; bottom: number}): Promise<number[]> {
+  const tol = 6;
+  for (const e of els) {
+    if (!e || e.type !== 700 || typeof e.numInPage !== 'number') continue;
+    const b = boxOfPoints(await samplePoints(e.geometry?.points, 64));
+    if (b && near(b.x1, r.left, tol) && near(b.y1, r.top, tol) && near(b.x2, r.right, tol) && near(b.y2, r.bottom, tol)) return [e.numInPage];
+  }
+  return [];
 }
 
 /** Insert one straight line on the CURRENT page via insertGeometry — pixel coords,

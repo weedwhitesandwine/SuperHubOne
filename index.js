@@ -191,7 +191,7 @@ const SEL_TODO_BTN = 203; // DOC text-selection toolbar: file selected text as a
 const FRAME_PEN = {black: 0x00, grey: 0x9d};
 // Side (page pixels) of the tick-box drawn beside a to-do's frame. Constant on
 // purpose: it is how the box is recognised on the page later.
-const TODO_BOX_SIDE = 44;
+const TODO_BOX_SIDE = 34; // 44 until 1.3.6; todomark.ts still recognises both
 
 /** Unwrap the SDK APIResponse shape. */
 function unwrapR(r) {
@@ -306,18 +306,21 @@ async function drawClipFrame(rect, style, kind, markNum, ink, pageW) {
  *  be measured. "#N" sits right of its tick-box at the same height, exactly as before:
  *  todomark.ts finds the box as the square nearest the label, so the pair stays together
  *  (left of the writing when there's room, else after the end of the line). */
+let lastUnderline = null; // the line drawTodoMark drew last, stored with the to-do so deleting it can remove exactly that line
 async function drawTodoMark(rect, outerColor, markNum, ink, pageW) {
+  lastUnderline = null;
   const penColor = outerColor != null ? outerColor : FRAME_PEN.grey;
   const r = ink || rect;
   const side = TODO_BOX_SIDE;
   const m = 4;
   const fs = 28;
   const h = Math.round(fs * (5 / 3));
-  const w = 40 + 18 * String(markNum).length; // "#N" text box, snug
+  const w = 64 + 18 * String(markNum).length; // "#N" text box: wide enough that the digits never wrap under the # (40 + 18 per digit did)
   const pair = side + 10 + w; // tick-box, gap, label
   try {
     const lineY = Math.round(r.bottom + 10);
     await drawGeoLine(penColor, r.left, lineY, r.right, lineY, 200);
+    lastUnderline = {x1: Math.round(r.left), x2: Math.round(r.right), y: lineY};
     const before = r.left - 12 - pair >= m + 60; // room left of the writing (clear of the edge)
     const pairLeft = before ? r.left - 12 - pair : Math.min(r.right + 16, (pageW || Infinity) - pair - m);
     const cy = Math.max(side / 2 + m, (r.top + r.bottom) / 2);
@@ -607,6 +610,7 @@ async function handleLassoToClip(kind) {
       ...(kind === 'todo' ? {done: false} : {}),
       ...(boxRect ? {boxRect} : {}),
       ...(typeof savedMarkNum === 'number' ? {markNum: savedMarkNum} : {}),
+      ...(typeof savedMarkNum === 'number' && lastUnderline ? {underline: lastUnderline} : {}),
       createdAt: Date.now(),
     });
     blog(`[clip] added ${kind} ${id} p.${page} labels=${autoLabels.length}`);
