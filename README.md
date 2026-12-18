@@ -1,12 +1,12 @@
 # SuperHubOne
 
-**SuperHubOne** is a home screen for Supernote with seven looks to choose from. Each look has a clock, buttons you name and point at anything, and your recent pages at a glance. It sets itself up for the Manta or the Nomad.
+**SuperHubOne** is a home screen for Supernote with eight looks to choose from. Each look has a clock, buttons you name and point at anything, and your recent pages at a glance. It sets itself up for the Manta or the Nomad.
 
 SuperHubOne brings together [SuperHub](https://github.com/weedwhitesandwine/SuperHub), [SuperHub-v2](https://github.com/weedwhitesandwine/SuperHub-v2) and [SuperHub-v3](https://github.com/weedwhitesandwine/SuperHub-v3), and adds four new looks.
 
 **Big thanks to [AgP42](https://github.com/AgP42)**, who made [SuperDashboard](https://github.com/AgP42/SuperDashboard), the OG Supernote home screen. SuperHubOne started life as a fork of it, and most of the code under the hood is still AgP42's work, used under the MIT licence. Go and check out the original, and if you enjoy SuperHubOne, AgP42 welcomes support at [ko-fi.com/agp42](https://ko-fi.com/agp42).
 
-![SuperHubOne](docs/img/0-hero.png)
+![SuperHubOne](docs/img/0-hero-santa.png)
 
 ![The seven looks](docs/img/1-looks.png)
 
@@ -16,6 +16,7 @@ SuperHubOne brings together [SuperHub](https://github.com/weedwhitesandwine/Supe
 |---|---|
 | **Pencil sketch** | Hand-drawn pencil icons and a sketched frame around the clock. |
 | **Minimal** | Clean line icons on soft tiles, with this month's calendar beside the clock. |
+| **Santa** | Minimal dressed for Christmas: a Santa hat on the clock, snow along the top of the clock card, festive icons, snowflakes over the screen, and your recent pages pegged to a string of fairy lights. The clock counts the sleeps till Christmas. |
 | **Gamer** | A retro handheld console. Its nine buttons are yours to point at anything. |
 | **Orbit** | Hairline rings like an instrument dial. The battery is the arc around the clock. |
 | **Interface** | Cut-corner panels on a faint dot grid, like a cockpit display. |

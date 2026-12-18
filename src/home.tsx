@@ -24,6 +24,12 @@ export const USER_ICON_DIR = '/storage/emulated/0/MyStyle/SuperHubOne/Icons';
 
 const FRAME = require('../assets/looks/pencil/frame.png');
 const PFRAME = require('../assets/looks/pencil/pframe.png');
+// The Santa look's decorations (asset-src/santa.py)
+const HAT_CLOCK = require('../assets/looks/santa/hat-clock.png');
+const HAT_DIAL = require('../assets/looks/santa/hat-dial.png');
+const LIGHTS = require('../assets/looks/santa/lights.png');
+const TREE = require('../assets/looks/santa/icons/favourites.png');
+const SNOWTOP = {manta: require('../assets/looks/santa/snowtop-manta.png'), nomad: require('../assets/looks/santa/snowtop-nomad.png')};
 
 const TILE = '#ececec'; // the soft grey behind each icon and header button
 const HAIR = '#c8c8c8'; // thin card and page borders
@@ -115,20 +121,57 @@ function metaLine(now: Date, bat: {level: number | null; charging: boolean} | nu
   return [`Week ${isoWeek(now)}`, bat?.level != null ? `Battery ${bat.level}%${bat.charging ? ' ⚡' : ''}` : null].filter(Boolean).join('   ·   ');
 }
 
+/** "3 sleeps till Christmas" (the next 25 December), or "Merry Christmas" on the day. */
+export function sleepsLine(now: Date): string {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let xmas = new Date(now.getFullYear(), 11, 25);
+  if (xmas < today) xmas = new Date(now.getFullYear() + 1, 11, 25);
+  const n = Math.round((xmas.getTime() - today.getTime()) / 86400000);
+  return n === 0 ? 'Merry Christmas' : `${n} sleep${n === 1 ? '' : 's'} till Christmas`;
+}
+
+/** Santa's line under the date: a little tree and the sleeps till Christmas. */
+function Sleeps({now, size, ff, top}: {now: Date; size: number; ff: any; top: number}) {
+  return (
+    <View style={{flexDirection: 'row', alignItems: 'center', marginTop: top}}>
+      <Image source={TREE} style={{width: size * 1.15, height: size * 1.15, marginRight: size * 0.5}} resizeMode="contain" fadeDuration={0} />
+      <Text style={[{fontSize: size, color: INK}, ff]} numberOfLines={1}>
+        {sleepsLine(now)}
+      </Text>
+    </View>
+  );
+}
+
 /** Minimal's clock: time, date, week and battery beside this month's calendar. On the Nomad
  *  everything is a little smaller so the calendar still fits. Analog: a big dial with the date,
- *  week and battery in a column beside it. */
-export function HomeClock({hour24, analog, nonce, font, bold, onDay, nomad}: {hour24: boolean; analog?: boolean; nonce: number; font?: string; bold?: boolean; onDay?: (d: Date) => void; nomad?: boolean}) {
+ *  week and battery in a column beside it. Santa is the same clock on a white card with snow lying along its
+ *  top, a hat on the first digit (or on the dial), the sleeps till Christmas under the date, and Christmas
+ *  Day ringed; the card sits a little lower so the hat and the snow have room above it. */
+export function HomeClock({hour24, analog, nonce, font, bold, onDay, nomad, santa}: {hour24: boolean; analog?: boolean; nonce: number; font?: string; bold?: boolean; onDay?: (d: Date) => void; nomad?: boolean; santa?: boolean}) {
   const {now, bat} = useNow(nonce);
   const ff = font ? {fontFamily: font} : null;
   const {time, ampm} = timeParts(now, hour24);
   const z = nomad ? {m: 20, t: 104, lh: 112, d: 22, meta: 13, pv: 20, ph: 22, gap: 18, cell: 33} : {m: 26, t: 140, lh: 150, d: 27, meta: 15, pv: 24, ph: 28, gap: 22, cell: 40};
+  const D = nomad ? 186 : 230;
+  const top = santa ? (analog ? (nomad ? 70 : 84) : nomad ? 34 : 44) : 14;
+  const [cardW, setCardW] = useState(0);
+  // snowtop-*.png: the card's width across, 56 units tall, the card's top border 24 units down
+  const snowH = cardW ? (56 * cardW) / (nomad ? 690 : 932) : 0;
   return (
-    <View style={{marginHorizontal: z.m, marginTop: 14, borderWidth: 1.5, borderColor: HAIR, borderRadius: 28, paddingVertical: z.pv, paddingHorizontal: z.ph, flexDirection: 'row', alignItems: 'center'}}>
+    <View
+      onLayout={santa ? e => setCardW(e.nativeEvent.layout.width) : undefined}
+      style={{marginHorizontal: z.m, marginTop: top, borderWidth: 1.5, borderColor: HAIR, borderRadius: 28, paddingVertical: z.pv, paddingHorizontal: z.ph, flexDirection: 'row', alignItems: 'center', backgroundColor: santa ? '#ffffff' : undefined}}>
+      {santa && cardW ? (
+        <Image source={SNOWTOP[nomad ? 'nomad' : 'manta']} style={{position: 'absolute', left: -1.5, top: -1.5 - (24 / 56) * snowH, width: cardW, height: snowH}} resizeMode="stretch" fadeDuration={0} />
+      ) : null}
       {analog ? (
         // Analog: a big dial filling the card's height, the date, week and battery in a column beside it.
         <View style={{flex: 1, flexDirection: 'row', alignItems: 'center'}}>
-          <AnalogClock look="minimal" D={nomad ? 186 : 230} now={now} />
+          <View style={{width: D, height: D}}>
+            <AnalogClock look="minimal" D={D} now={now} />
+            {/* the hat on the dial's crown: hat-dial.png covers x -10..240, y -110..40 of the dial's 230 */}
+            {santa ? <Image source={HAT_DIAL} style={{position: 'absolute', left: (-10 / 230) * D, top: (-110 / 230) * D, width: (250 / 230) * D, height: (150 / 230) * D}} resizeMode="stretch" fadeDuration={0} /> : null}
+          </View>
           <View style={{flex: 1, marginLeft: nomad ? 20 : 30}}>
             <Text style={[{fontSize: nomad ? 24 : 34, fontWeight: '300', color: INK}, ff]} numberOfLines={1}>
               {DAYS[now.getDay()]}
@@ -144,6 +187,7 @@ export function HomeClock({hour24, analog, nonce, font, bold, onDay, nomad}: {ho
                   {part.toUpperCase()}
                 </Text>
               ))}
+            {santa ? <Sleeps now={now} size={nomad ? 15 : 17} ff={ff} top={12} /> : null}
           </View>
         </View>
       ) : (
@@ -152,14 +196,17 @@ export function HomeClock({hour24, analog, nonce, font, bold, onDay, nomad}: {ho
             {time}
             {ampm ? <Text style={{fontSize: z.t / 4}}> {ampm}</Text> : null}
           </Text>
+          {/* the hat on the first digit: hat-clock.png's box starts 46 left of and 70 above the time at 150 px */}
+          {santa ? <Image source={HAT_CLOCK} style={{position: 'absolute', left: (-46 / 150) * z.t, top: (-70 / 150) * z.t, width: (158 / 150) * z.t, height: (136 / 150) * z.t}} resizeMode="stretch" fadeDuration={0} /> : null}
           <Text style={[{fontSize: z.d, fontWeight: '300', color: INK, marginTop: 2}, ff]} numberOfLines={1}>
             {DAYS[now.getDay()]}, {now.getDate()} {MONTHS[now.getMonth()]}
           </Text>
           <Text style={[{fontSize: z.meta, color: GREY, marginTop: 10, letterSpacing: 2}, ff]} numberOfLines={1}>{metaLine(now, bat).toUpperCase()}</Text>
+          {santa ? <Sleeps now={now} size={nomad ? 16 : 19} ff={ff} top={nomad ? 10 : 14} /> : null}
         </View>
       )}
       <View style={{width: 1.5, alignSelf: 'stretch', backgroundColor: '#dddddd', marginHorizontal: z.gap}} />
-      <MonthGrid now={now} font={font} onDay={onDay} cell={z.cell} />
+      <MonthGrid now={now} font={font} onDay={onDay} cell={z.cell} xmas={santa} />
     </View>
   );
 }
@@ -193,8 +240,9 @@ export function PencilClock({hour24, analog, nonce, font, bold, nomad}: {hour24:
 }
 
 /** This month as a small calendar: weeks Monday to Sunday, today as a black circle,
- *  weekends grey. Tapping a day calls onDay (the home screen opens that day's notebook). */
-function MonthGrid({now, font, onDay, cell = 40}: {now: Date; font?: string; onDay?: (d: Date) => void; cell?: number}) {
+ *  weekends grey. Tapping a day calls onDay (the home screen opens that day's notebook). With xmas (Santa),
+ *  Christmas Day is ringed and starred in December. */
+function MonthGrid({now, font, onDay, cell = 40, xmas}: {now: Date; font?: string; onDay?: (d: Date) => void; cell?: number; xmas?: boolean}) {
   const ff = font ? {fontFamily: font} : null;
   const y = now.getFullYear();
   const m = now.getMonth();
@@ -214,6 +262,7 @@ function MonthGrid({now, font, onDay, cell = 40}: {now: Date; font?: string; onD
         <View key={w} style={{flexDirection: 'row'}}>
           {wk.map((d, i) => {
             const today = d === now.getDate();
+            const ring = !!xmas && m === 11 && d === 25;
             return (
               <TouchableOpacity
                 key={i}
@@ -221,8 +270,9 @@ function MonthGrid({now, font, onDay, cell = 40}: {now: Date; font?: string; onD
                 onPress={() => d && onDay?.(new Date(y, m, d))}
                 style={{width: cell, height: cell, alignItems: 'center', justifyContent: 'center'}}>
                 {d ? (
-                  <View style={{width: cell - 6, height: cell - 6, borderRadius: cell, backgroundColor: today ? INK : 'transparent', alignItems: 'center', justifyContent: 'center'}}>
-                    <Text style={[{fontSize: 17, color: today ? '#ffffff' : i > 4 ? GREY : INK}, ff]}>{d}</Text>
+                  <View style={{width: cell - 6, height: cell - 6, borderRadius: cell, backgroundColor: today ? INK : 'transparent', borderWidth: ring && !today ? 2 : 0, borderColor: INK, alignItems: 'center', justifyContent: 'center'}}>
+                    <Text style={[{fontSize: 17, color: today ? '#ffffff' : ring ? INK : i > 4 ? GREY : INK, fontWeight: ring ? '600' : undefined}, ff]}>{d}</Text>
+                    {ring ? <Text style={{position: 'absolute', top: -cell * 0.22, right: -cell * 0.1, fontSize: cell * 0.34, color: INK}}>★</Text> : null}
                   </View>
                 ) : null}
               </TouchableOpacity>
@@ -538,6 +588,7 @@ export function RecentStrip({count, nonce, preferNoteCover, font, look = 'minima
   if (count <= 0) return null;
   const ff = font ? {fontFamily: font} : null;
   const pencil = look === 'pencil';
+  if (look === 'santa') return <SantaRecent items={items} count={count} ff={ff} />;
   return (
     <View style={{marginBottom: pencil ? 18 : 30, paddingHorizontal: pencil ? 14 : 30}}>
       <Text style={[pencil ? {fontSize: 15, fontWeight: '700', letterSpacing: 3, color: INK, marginBottom: 10, marginLeft: 4} : {fontSize: 14, fontWeight: '500', letterSpacing: 3, color: GREY, marginBottom: 14, marginLeft: 2}, ff]}>RECENT</Text>
@@ -567,6 +618,52 @@ export function RecentStrip({count, nonce, preferNoteCover, font, look = 'minima
             </Text>
           </TouchableOpacity>
         ))}
+      </View>
+    </View>
+  );
+}
+
+const TILTS = [-2, 1.5, -1, 2, -1.5];
+
+/** Santa's recent pages, pegged to a string of fairy lights. lights.png is 960 x 84 units, drawn 20 wider
+ *  than the row on each side; its wire is M20,12 Q480,96 940,12, so a page centred x across the row hangs
+ *  at y = 12 + 168 t (1 - t), with t = (x + 20) / s / 920 - 20 / 920 (s = units to device units). */
+function SantaRecent({items, count, ff}: {items: Thumb[] | null; count: number; ff: any}) {
+  const [w, setW] = useState(0);
+  const s = (w + 40) / 960;
+  const wireY = (x: number) => {
+    const t = Math.min(1, Math.max(0, ((x + 20) / s - 20) / 920));
+    return (12 + 168 * t * (1 - t)) * s;
+  };
+  const gap = 14;
+  const pageW = w ? (w - gap * (count - 1)) / count : 0;
+  return (
+    <View style={{marginBottom: 62, paddingHorizontal: 30}}>
+      <Text style={[{fontSize: 14, fontWeight: '500', letterSpacing: 3, color: GREY, marginBottom: 10, marginLeft: 2}, ff]}>RECENT</Text>
+      {items === null && <Text style={{color: GREY, fontSize: 15, marginLeft: 4}}>loading…</Text>}
+      {items && items.length === 0 && <Text style={{color: GREY, fontSize: 15, marginLeft: 4}}>No recent notes.</Text>}
+      <View onLayout={e => setW(e.nativeEvent.layout.width)}>
+        {w ? <Image source={LIGHTS} style={{position: 'absolute', left: -20, top: 0, width: w + 40, height: 84 * s}} resizeMode="stretch" fadeDuration={0} /> : null}
+        <View style={{flexDirection: 'row', opacity: w ? 1 : 0}}>
+          {(items ?? []).map((t, i) => {
+            const y = wireY(i * (pageW + gap) + pageW / 2);
+            return (
+              <TouchableOpacity key={t.path} style={{flex: 1, marginLeft: i ? gap : 0, maxWidth: `${100 / count}%`, paddingTop: y + 6}} onPress={() => openFile(t.path, 0)}>
+                <View style={{aspectRatio: 0.75, borderWidth: 1.5, borderColor: '#cfcfcf', borderRadius: 6, overflow: 'hidden', backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', transform: [{rotate: `${TILTS[i % TILTS.length]}deg`}]}}>
+                  <ThumbFace t={t} />
+                </View>
+                {/* the peg */}
+                <View style={{position: 'absolute', top: y - 8, left: pageW / 2 - 6, width: 12, height: 26, borderRadius: 2, backgroundColor: '#8a8a8a', borderWidth: 1.5, borderColor: '#2a2a2a'}} />
+                <Text style={[{fontSize: 15, fontWeight: '500', color: INK, marginTop: 10}, ff]} numberOfLines={1}>
+                  {noteTitle(t.path)}
+                </Text>
+                <Text style={[{fontSize: 13, color: GREY, marginTop: 1}, ff]} numberOfLines={1}>
+                  {ago(t.mtime)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
     </View>
   );

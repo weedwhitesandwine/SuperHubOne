@@ -529,7 +529,7 @@ function NewNoteOptions({d, setItem}: {d: Extract<DockItem, {kind: 'create'}>; s
 // ---- a button's picture as it looks in the chosen look -------------------------------------
 /** Pencil sketch and Minimal draw their own; the drawn looks show their icon on white in a thin frame. */
 function LookPicture({look, d, size}: {look: LookId; d: DockItem; size: number}) {
-  if (look === 'pencil' || look === 'minimal') return <DockPicture d={d} size={size} look={look} />;
+  if (look === 'pencil' || look === 'minimal' || look === 'santa') return <DockPicture d={d} size={size} look={look} />;
   const {src, own} = buttonPicture(look, d.icon);
   return (
     <View style={{width: size, height: size, borderRadius: 14, borderWidth: 1.5, borderColor: '#c8c8c8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', overflow: 'hidden'}}>

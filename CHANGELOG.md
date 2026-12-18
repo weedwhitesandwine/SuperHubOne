@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 (18 December 2026)
+
+- **New look: Santa.** Minimal dressed for Christmas. A Santa hat sits on the clock's first digit (or on top of the analog dial), snow lies along the top of the clock card, and your recent pages hang from pegs on a string of fairy lights. Snowflakes are scattered over the whole screen. Under the date it counts the sleeps till Christmas, and in December the 25th is ringed with a star. A few icons have their own festive version (a present for a new note, the 25th on the calendar, a nice list for To-do, a tree for Favourites, a gift tag for Keywords, a bauble for Starred, a snowflake under the magnifier for Search); every other icon is Minimal's. Pick it in settings → **Change look**.
+
 ## 1.3.10 (12 December 2026)
 
 - **Note Clips and To-do as blocks again.** With the home screen turned off, the two blocks have their frame and header back, so they fold like every other block and follow the look. Opened from a home button, they keep the new page heading.

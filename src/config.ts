@@ -285,7 +285,7 @@ export interface HomeConfig {
   shelves: ShelfKind[];
 }
 
-export const LOOK_IDS = ['pencil', 'minimal', 'gamer', 'orbit', 'interface', 'lattice', 'ready'] as const;
+export const LOOK_IDS = ['pencil', 'minimal', 'santa', 'gamer', 'orbit', 'interface', 'lattice', 'ready'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 export const SCREEN_CHOICES = ['auto', 'manta', 'nomad'] as const;
 export type ScreenChoice = (typeof SCREEN_CHOICES)[number];
