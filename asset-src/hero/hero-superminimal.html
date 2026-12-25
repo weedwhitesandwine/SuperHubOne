@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SuperHubOne hero, SuperMinimal</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;700&family=IBM+Plex+Mono:wght@500&display=block">
+<style>body{margin:0;background:#fff}canvas{display:block}</style></head><body>
+<canvas id="c" width="1200" height="1600"></canvas>
+<script>
+// "The dial" hero (hero-src.html, design 2) with the SuperMinimal look's mockup in the tablet. Screenshot at 1200 x 1600.
+const W=1200,H=1600,c=document.getElementById('c').getContext('2d');
+function tablet(img,x,y,w,rot){const h=w*4/3,b=w*0.045;c.save();c.translate(x+w/2,y+h/2);c.rotate(rot*Math.PI/180);
+  c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=w*0.06;c.shadowOffsetY=w*0.025;
+  c.fillStyle='#1d1e20';c.beginPath();c.roundRect(-w/2-b,-h/2-b,w+2*b,h+2*b*1.4,w*0.06);c.fill();c.shadowColor='transparent';
+  c.drawImage(img,-w/2,-h/2,w,h);c.restore();}
+function txt(s,x,y,font,col,ls){c.font=font;c.fillStyle=col;c.textAlign='left';c.letterSpacing=ls+'px';c.fillText(s,x,y);c.letterSpacing='0px';}
+const img=new Image();img.src='superminimal-mockup.png';
+Promise.all(['300 40px "Chakra Petch"','700 40px "Chakra Petch"','500 40px "IBM Plex Mono"'].map(f=>document.fonts.load(f)).concat(new Promise(r=>img.onload=r))).then(()=>{
+  c.fillStyle='#f2f2f0';c.fillRect(0,0,W,H);
+  c.save();c.beginPath();c.rect(0,0,W,H);c.clip();tablet(img,300,520,880,-8);c.restore();
+  txt('Super',70,210,'300 190px "Chakra Petch"','#141416',-4);txt('HubOne',70,380,'700 190px "Chakra Petch"','#141416',-2);
+  txt('9 LOOKS · MANTA + NOMAD',76,460,'500 32px "IBM Plex Mono"','#444',5);
+  const d=c.getImageData(0,0,W,H),p=d.data;for(let j=0;j<p.length;j+=4){const v=p[j]*.299+p[j+1]*.587+p[j+2]*.114;p[j]=p[j+1]=p[j+2]=v;}c.putImageData(d,0,0);
+});
+</script></body></html>

@@ -41,6 +41,8 @@ AppState.addEventListener('change', s => {
  *  it or the view was re-opened since (a stale close would kill the new one). */
 export async function leavePlugin(): Promise<void> {
   const gen = viewGen;
+  // the pen writes on the screen underneath again (index.js stopped it while the view was up)
+  DashboardNative?.setPenWritable?.(true).catch(() => {});
   await showBubbleFromConfig();
   if (AppState.currentState !== 'active') {
     leaveLog(`skip close: view already ${AppState.currentState}`);

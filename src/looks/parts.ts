@@ -8,8 +8,6 @@ export const BG = {
   lattice: {manta: require('../../assets/looks/lattice/bg-manta.png'), nomad: require('../../assets/looks/lattice/bg-nomad.png')},
   ready: {manta: require('../../assets/looks/ready/bg-manta.png'), nomad: require('../../assets/looks/ready/bg-nomad.png')},
 };
-/** The Santa look's background: faint snowflakes and snow on the ground. */
-export const SANTA_BG = {manta: require('../../assets/looks/santa/bg-manta.png'), nomad: require('../../assets/looks/santa/bg-nomad.png')};
 /** Orbit's battery arc, one picture per 5 % (index = level / 5), for the Manta's dial (m) and the Nomad's (n). */
 export const ARC: Record<'m' | 'n', any[]> = {
   m: [require('../../assets/looks/orbit/arc-m-000.png'), require('../../assets/looks/orbit/arc-m-005.png'), require('../../assets/looks/orbit/arc-m-010.png'), require('../../assets/looks/orbit/arc-m-015.png'), require('../../assets/looks/orbit/arc-m-020.png'), require('../../assets/looks/orbit/arc-m-025.png'), require('../../assets/looks/orbit/arc-m-030.png'), require('../../assets/looks/orbit/arc-m-035.png'), require('../../assets/looks/orbit/arc-m-040.png'), require('../../assets/looks/orbit/arc-m-045.png'), require('../../assets/looks/orbit/arc-m-050.png'), require('../../assets/looks/orbit/arc-m-055.png'), require('../../assets/looks/orbit/arc-m-060.png'), require('../../assets/looks/orbit/arc-m-065.png'), require('../../assets/looks/orbit/arc-m-070.png'), require('../../assets/looks/orbit/arc-m-075.png'), require('../../assets/looks/orbit/arc-m-080.png'), require('../../assets/looks/orbit/arc-m-085.png'), require('../../assets/looks/orbit/arc-m-090.png'), require('../../assets/looks/orbit/arc-m-095.png'), require('../../assets/looks/orbit/arc-m-100.png')],
@@ -18,7 +16,8 @@ export const ARC: Record<'m' | 'n', any[]> = {
 export const PREVIEWS: Record<LookId, {manta: any; nomad: any}> = {
   pencil: {manta: require('../../assets/previews/pencil-manta.png'), nomad: require('../../assets/previews/pencil-nomad.png')},
   minimal: {manta: require('../../assets/previews/minimal-manta.png'), nomad: require('../../assets/previews/minimal-nomad.png')},
-  santa: {manta: require('../../assets/previews/santa-manta.png'), nomad: require('../../assets/previews/santa-nomad.png')},
+  superminimal: {manta: require('../../assets/previews/superminimal-manta.png'), nomad: require('../../assets/previews/superminimal-nomad.png')},
+  reading: {manta: require('../../assets/previews/reading-manta.png'), nomad: require('../../assets/previews/reading-nomad.png')},
   gamer: {manta: require('../../assets/previews/gamer-manta.png'), nomad: require('../../assets/previews/gamer-nomad.png')},
   orbit: {manta: require('../../assets/previews/orbit-manta.png'), nomad: require('../../assets/previews/orbit-nomad.png')},
   interface: {manta: require('../../assets/previews/interface-manta.png'), nomad: require('../../assets/previews/interface-nomad.png')},

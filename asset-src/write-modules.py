@@ -12,13 +12,7 @@ for lk in looks:
     L.append(f'const {lk.upper()}: Record<string, any> = {{')
     L += [f"  '{n}': require('../../assets/looks/{lk}/icons/{n}.png')," for n in names]
     L.append('};')
-# Santa is Minimal with a few festive pictures of its own in place of Minimal's
-names = sorted(f[:-4] for f in os.listdir('assets/looks/santa/icons') if f.endswith('.png'))
-L.append('const SANTA: Record<string, any> = {')
-L.append('  ...MINIMAL,')
-L += [f"  '{n}': require('../../assets/looks/santa/icons/{n}.png')," for n in names]
-L.append('};')
-L.append('export const ICONSETS: Record<LookId, Record<string, any>> = {' + ', '.join(f'{lk}: {lk.upper()}' for lk in looks) + ', santa: SANTA, gamer: {}};')
+L.append('export const ICONSETS: Record<LookId, Record<string, any>> = {' + ', '.join(f'{lk}: {lk.upper()}' for lk in looks) + ', reading: MINIMAL, superminimal: MINIMAL, gamer: {}};')  # Reading room uses Minimal's icons
 L.append(open(os.path.join(here, 'icons-tail.txt')).read())
 open('src/looks/icons.ts', 'w').write('\n'.join(L))
 
@@ -29,15 +23,13 @@ P.append('export const BG = {')
 for lk in ['orbit', 'interface', 'lattice', 'ready']:
     P.append(f"  {lk}: {{manta: {r(f'looks/{lk}/bg-manta.png')}, nomad: {r(f'looks/{lk}/bg-nomad.png')}}},")
 P.append('};')
-P.append("/** The Santa look's background: faint snowflakes and snow on the ground. */")
-P.append(f"export const SANTA_BG = {{manta: {r('looks/santa/bg-manta.png')}, nomad: {r('looks/santa/bg-nomad.png')}}};")
 P.append("/** Orbit's battery arc, one picture per 5 % (index = level / 5), for the Manta's dial (m) and the Nomad's (n). */")
 P.append('export const ARC: Record<\'m\' | \'n\', any[]> = {')
 for s in 'mn':
     P.append(f'  {s}: [' + ', '.join(r(f'looks/orbit/arc-{s}-{lv:03d}.png') for lv in range(0, 101, 5)) + '],')
 P.append('};')
 P.append('export const PREVIEWS: Record<LookId, {manta: any; nomad: any}> = {')
-for lk in ['pencil', 'minimal', 'santa', 'gamer', 'orbit', 'interface', 'lattice', 'ready']:
+for lk in ['pencil', 'minimal', 'superminimal', 'reading', 'gamer', 'orbit', 'interface', 'lattice', 'ready']:
     P.append(f"  {lk}: {{manta: {r(f'previews/{lk}-manta.png')}, nomad: {r(f'previews/{lk}-nomad.png')}}},")
 P.append('};')
 open('src/looks/parts.ts', 'w').write('\n'.join(P) + '\n')

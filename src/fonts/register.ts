@@ -1,5 +1,5 @@
 /**
- * The drawn looks' fonts, registered only for the look in use and before its home screen first draws
+ * The drawn looks' fonts (and Reading room's EB Garamond, SuperMinimal's SHO Serif), registered only for the look in use and before its home screen first draws
  * (React Native resolves a font family once). After the first start the native side already holds a
  * saved copy, so only the family name crosses over; the base64 module is loaded only when it doesn't.
  */
@@ -8,6 +8,9 @@ import SPEC from '../looks/spec.json';
 
 const {DashboardNative} = NativeModules;
 const done = new Set<string>();
+
+/** Reading room's families (src/fonts/garamond.ts). */
+export const READING_FONTS = ['EBGaramond-Regular', 'EBGaramond-SemiBold', 'EBGaramond-Italic', 'EBGaramond-SC'];
 
 /** Every font a drawn look uses, read from its spec (any key named font or ending in Font). */
 function fontsOf(look: string): string[] {
@@ -21,6 +24,8 @@ function fontsOf(look: string): string[] {
       }
   };
   walk((SPEC as any)[look]);
+  if (look === 'reading') READING_FONTS.forEach(f => out.add(f));
+  if (look === 'superminimal') out.add('SHOSerif');
   return [...out];
 }
 
@@ -32,7 +37,8 @@ export async function registerLookFonts(look: string): Promise<void> {
       try {
         let ok = await DashboardNative?.registerCachedFont?.(family);
         if (!ok) {
-          const b64 = family === 'PetMe64' ? require('./petme').PETME64_B64 : require('./looks').LOOK_FONTS[family];
+          const b64 =
+            family === 'PetMe64' ? require('./petme').PETME64_B64 : family === 'SHOSerif' ? require('./playfair').SHO_SERIF_B64 : family.startsWith('EBGaramond') ? require('./garamond').GARAMOND_FONTS[family] : require('./looks').LOOK_FONTS[family];
           if (b64) ok = await DashboardNative?.registerFontBase64?.(b64, family);
         }
         if (ok) done.add(family);

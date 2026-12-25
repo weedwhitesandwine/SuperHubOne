@@ -1,5 +1,5 @@
 /**
- * SuperHubOne's eight looks: their names, what they are like, their preview pictures for the settings
+ * SuperHubOne's nine looks: their names, what they are like, their preview pictures for the settings
  * gallery, and which tablet layout to use.
  */
 import {Dimensions} from 'react-native';
@@ -15,7 +15,7 @@ interface LookInfo {
   family: 'Classic' | 'Futuristic' | 'Retro';
   blurb: string;
   /** Which home screen draws it: the classic clock + buttons + recent pages, the console, or a drawn look. */
-  renderer: 'classic' | 'console' | 'drawn';
+  renderer: 'classic' | 'console' | 'drawn' | 'folders';
   /** How many home buttons it has, and their names when they are not simply numbered. */
   slots: number;
   slotNames?: string[];
@@ -31,7 +31,8 @@ const DRAWN_LOOK = {renderer: 'drawn', slots: 10, calendar: {manta: true, nomad:
 export const LOOKS: LookInfo[] = [
   {id: 'pencil', name: 'Pencil sketch', family: 'Classic', blurb: 'Hand-drawn pencil icons and a sketched frame around the clock.', renderer: 'classic', slots: 10, calendar: {manta: false, nomad: false}, recent: 'count', clockWeight: true},
   {id: 'minimal', name: 'Minimal', family: 'Classic', blurb: 'Clean line icons on soft tiles, with this month’s calendar beside the clock.', renderer: 'classic', slots: 10, calendar: {manta: true, nomad: true}, recent: 'count', clockWeight: true},
-  {id: 'santa', name: 'Santa', family: 'Classic', blurb: 'Minimal dressed for Christmas: a Santa hat on the clock, snow on the clock card, recent pages on a string of fairy lights.', renderer: 'classic', slots: 10, calendar: {manta: true, nomad: true}, recent: 'count', clockWeight: true},
+  {id: 'superminimal', name: 'SuperMinimal', family: 'Classic', blurb: 'Minimal, pared right back: rows of small folders, a thin rule, then your last opened pages.', renderer: 'folders', slots: 24, calendar: {manta: false, nomad: false}, recent: 'count', clockWeight: false},
+  {id: 'reading', name: 'Reading room', family: 'Classic', blurb: 'A library reading room: Garamond type, a double-ruled clock card and your recent pages as books.', renderer: 'classic', slots: 10, calendar: {manta: true, nomad: true}, recent: 'count', clockWeight: true},
   {id: 'gamer', name: 'Gamer', family: 'Classic', blurb: 'A retro handheld console. Its nine buttons are yours to point at anything.', renderer: 'console', slots: 9, slotNames: SLOT_NAMES, calendar: {manta: false, nomad: false}, recent: 'none', clockWeight: false},
   {id: 'orbit', name: 'Orbit', family: 'Futuristic', blurb: 'Hairline rings like an instrument dial. The battery is the arc around the clock.', ...DRAWN_LOOK},
   {id: 'interface', name: 'Interface', family: 'Futuristic', blurb: 'Cut-corner panels on a faint dot grid, like a cockpit display.', ...DRAWN_LOOK},

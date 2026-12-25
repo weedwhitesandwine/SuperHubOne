@@ -65,6 +65,16 @@ const HEADLESS_MS = 8000;
 const inHeadless = () => Date.now() < headlessUntil;
 function markHeadless() {
   headlessUntil = Date.now() + HEADLESS_MS;
+  penWritable(true); // a capture works on the note: never leave the pen stopped
+}
+
+// While the home screen is on screen the pen must not write on (or lasso) the note or calendar
+// underneath: Supernote's writing service draws ink whatever window is on top. Stopped when the
+// view comes to the front, restored the moment it leaves (closed, or hidden to open a file).
+function penWritable(on) {
+  DashboardNative?.setPenWritable?.(on)
+    .then(ok => blog(`[pen] ${on ? 'restore' : 'stop'} = ${ok}`))
+    .catch(() => {});
 }
 
 /** Re-assert the bubble after a headless capture. showBubble removes then re-adds
@@ -94,6 +104,7 @@ AppState.addEventListener('change', next => {
     // open). The capture puts the bubble back itself, at most a blink later.
     blog(`[bub] hide (view active)${inHeadless() ? ' [during headless capture]' : ''}`);
     DashboardNative?.hideBubble?.().catch(() => {});
+    if (!inHeadless()) penWritable(false);
   } else {
     // A view that goes active→background in under 1.5 s is the "won't open"
     // symptom: the view surfaced then was closed by an external actor (the
@@ -101,6 +112,7 @@ AppState.addEventListener('change', next => {
     // next occurrence is unambiguous in the log.
     const dwell = lastState === 'active' && activeSince ? now - activeSince : -1;
     if (dwell >= 0 && dwell < 1500) blog(`[warn] PARASITE close after ${dwell}ms`);
+    penWritable(true);
     showBubbleFromConfig()
       .then(ok => blog(`[bub] restore (view ${next}) = ${ok}`))
       .catch(() => {});

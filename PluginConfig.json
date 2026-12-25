@@ -4,10 +4,10 @@
   "pluginID": "js2zlw36v4pivx44",
   "jsMainPath": "index",
   "iconPath": "assets/icon.png",
-  "desc": "SuperHubOne is a home screen for Supernote with eight looks to choose from: Pencil sketch, Minimal, Santa, Gamer, Orbit, Interface, Lattice and Ready. A clock (with this month's calendar on the Manta), ten buttons you name and point at anything (folders, notes, apps, a new note, a new typed document, Favourites, Starred pages, Keywords, Search, SuperSearch, the Bookshelf), and your recent pages at a glance. It sets itself up for the Manta or the Nomad.\n\nOpen it: in a note, tap the plugin button in the toolbar and choose SuperHubOne. After that, tap the floating house on any screen. Choose a look and set up your buttons with the gear at the top left.\n\nNeeds file access to show and open your files and save settings. No internet.\n\nBased on SuperDashboard by AgP42 (MIT licence): https://github.com/AgP42/SuperDashboard",
+  "desc": "SuperHubOne is a home screen for Supernote with nine looks to choose from: Pencil sketch, Minimal, SuperMinimal, Reading room, Gamer, Orbit, Interface, Lattice and Ready. A clock (with this month's calendar on the Manta), ten buttons you name and point at anything (folders, notes, apps, a new note, a new typed document, Favourites, Starred pages, Keywords, Search, SuperSearch, the Bookshelf), and your recent pages at a glance. It sets itself up for the Manta or the Nomad.\n\nOpen it: in a note, tap the plugin button in the toolbar and choose SuperHubOne. After that, tap the floating house on any screen. Choose a look and set up your buttons with the gear at the top left.\n\nNeeds file access to show and open your files and save settings. No internet.\n\nBased on SuperDashboard by AgP42 (MIT licence): https://github.com/AgP42/SuperDashboard",
   "author": "weedwhitesandwine",
-  "versionName": "1.4.0",
-  "versionCode": "24",
+  "versionName": "1.5.0",
+  "versionCode": "25",
   "uses-permissions": [
     "plugin.permission.FILE:READ",
     "plugin.permission.FILE:WRITE"

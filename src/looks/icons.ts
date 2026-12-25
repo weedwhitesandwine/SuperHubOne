@@ -442,17 +442,7 @@ const READY: Record<string, any> = {
   'work': require('../../assets/looks/ready/icons/work.png'),
   'workout': require('../../assets/looks/ready/icons/workout.png'),
 };
-const SANTA: Record<string, any> = {
-  ...MINIMAL,
-  'calendar': require('../../assets/looks/santa/icons/calendar.png'),
-  'favourites': require('../../assets/looks/santa/icons/favourites.png'),
-  'keywords': require('../../assets/looks/santa/icons/keywords.png'),
-  'newnote': require('../../assets/looks/santa/icons/newnote.png'),
-  'search': require('../../assets/looks/santa/icons/search.png'),
-  'starred': require('../../assets/looks/santa/icons/starred.png'),
-  'todo': require('../../assets/looks/santa/icons/todo.png'),
-};
-export const ICONSETS: Record<LookId, Record<string, any>> = {pencil: PENCIL, minimal: MINIMAL, orbit: ORBIT, interface: INTERFACE, lattice: LATTICE, ready: READY, santa: SANTA, gamer: {}};
+export const ICONSETS: Record<LookId, Record<string, any>> = {pencil: PENCIL, minimal: MINIMAL, orbit: ORBIT, interface: INTERFACE, lattice: LATTICE, ready: READY, reading: MINIMAL, superminimal: MINIMAL, gamer: {}};
 
 /** Pencil sketch's library names some pictures differently; a button keeps its picture when the look changes. */
 const ALIAS: Record<string, string> = {

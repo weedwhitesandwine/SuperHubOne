@@ -264,6 +264,10 @@ export interface HomeConfig {
   dock: DockItem[];
   /** Gamer's own nine console buttons, kept apart from the other looks' buttons. */
   gamerDock: DockItem[];
+  /** SuperMinimal's own folder buttons: up to four rows of six. */
+  folderDock: DockItem[];
+  /** SuperMinimal: how many recent pages to show, in rows of five (0, 5, 10 or 15). */
+  folderRecent: number;
   /** How many recent page previews to show (0 hides the strip). */
   recent: number;
   /** Prefer notebook and document covers where preview images are shown. */
@@ -285,7 +289,7 @@ export interface HomeConfig {
   shelves: ShelfKind[];
 }
 
-export const LOOK_IDS = ['pencil', 'minimal', 'santa', 'gamer', 'orbit', 'interface', 'lattice', 'ready'] as const;
+export const LOOK_IDS = ['pencil', 'minimal', 'superminimal', 'reading', 'gamer', 'orbit', 'interface', 'lattice', 'ready'] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 export const SCREEN_CHOICES = ['auto', 'manta', 'nomad'] as const;
 export type ScreenChoice = (typeof SCREEN_CHOICES)[number];
@@ -307,13 +311,30 @@ const DEFAULT_DOCK: DockItem[] = [
   {kind: 'app', label: 'Digest', glyph: '+', icon: 'digest', component: 'com.ratta.supernote.knowledge/com.ratta.supernote.knowledge.activity.KnowledgeActivity'},
   ...Array.from({length: 6}, () => ({kind: 'none' as const, label: '', glyph: '+'})),
 ];
-/** The buttons of a look: Gamer has its own set, every other look shares one. */
+/** SuperMinimal has up to four rows of six folder buttons. */
+export const FOLDER_SLOTS = 24;
+const SN = '/storage/emulated/0';
+/** SuperMinimal starts with the Supernote's own six folders; the rest are empty until the user fills them. */
+const DEFAULT_FOLDER_DOCK: DockItem[] = [
+  ...(
+    [
+      ['Note', 'Note'],
+      ['Document', 'Document'],
+      ['Export', 'EXPORT'],
+      ['Inbox', 'INBOX'],
+      ['MyStyle', 'MyStyle'],
+      ['Screenshot', 'SCREENSHOT'],
+    ] as const
+  ).map(([label, dir]) => ({kind: 'folder' as const, label, glyph: '+', path: `${SN}/${dir}`})),
+  ...Array.from({length: FOLDER_SLOTS - 6}, () => ({kind: 'none' as const, label: '', glyph: '+'})),
+];
+/** The buttons of a look: Gamer and SuperMinimal have their own sets, every other look shares one. */
 export function dockOf(home: HomeConfig, look: LookId = home.look): DockItem[] {
-  return look === 'gamer' ? home.gamerDock : home.dock;
+  return look === 'gamer' ? home.gamerDock : look === 'superminimal' ? home.folderDock : home.dock;
 }
 /** A fresh copy of a look's starting buttons (for "Empty all buttons"). */
 export function defaultDock(look: LookId): DockItem[] {
-  return JSON.parse(JSON.stringify(look === 'gamer' ? DEFAULT_DOCK.slice(0, GAMER_SLOTS) : DEFAULT_DOCK));
+  return JSON.parse(JSON.stringify(look === 'gamer' ? DEFAULT_DOCK.slice(0, GAMER_SLOTS) : look === 'superminimal' ? DEFAULT_FOLDER_DOCK : DEFAULT_DOCK));
 }
 export const DEFAULT_HOME: HomeConfig = {
   v: HOME_VERSION,
@@ -331,6 +352,8 @@ export const DEFAULT_HOME: HomeConfig = {
   // A few things every Supernote has, then empty slots the user fills in Settings.
   dock: DEFAULT_DOCK,
   gamerDock: DEFAULT_DOCK.slice(0, GAMER_SLOTS),
+  folderDock: DEFAULT_FOLDER_DOCK,
+  folderRecent: 10,
 };
 
 /** The blocks shown under the Home layout's dock and recent strip. */
@@ -628,11 +651,15 @@ function normalizeHome(h: any): HomeConfig {
   const dock = clean(src, MAX_DOCK);
   // Before 1.2.0 Gamer shared the other looks' buttons: it starts from a copy of what it showed then.
   const gamerDock = clean(Array.isArray(h.gamerDock) ? h.gamerDock : JSON.parse(JSON.stringify(src)), GAMER_SLOTS);
+  const folderDock = clean(Array.isArray(h.folderDock) ? h.folderDock : defaultDock('superminimal'), FOLDER_SLOTS);
+  const folderRecent = [0, 5, 10, 15].includes(h.folderRecent) ? h.folderRecent : DEFAULT_HOME.folderRecent;
   return {
     v: HOME_VERSION,
     on: h.on !== false,
     dock,
     gamerDock,
+    folderDock,
+    folderRecent,
     recent: typeof h.recent === 'number' ? Math.max(0, Math.min(8, Math.round(h.recent))) : DEFAULT_HOME.recent,
     preferNoteCover: typeof h.preferNoteCover === 'boolean' ? h.preferNoteCover : DEFAULT_HOME.preferNoteCover,
     hour24: h.hour24 !== false,

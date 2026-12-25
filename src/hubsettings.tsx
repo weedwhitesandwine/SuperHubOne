@@ -24,6 +24,7 @@ import {
 import {DockPicture, OPENABLE, OWN_ICON_FILL, OwnIcon, SHELF_TITLES, USER_ICON_DIR} from './home';
 import {ICONSETS} from './looks/icons';
 import {detectedNomad, lookInfo, LOOKS, nomadLayout, PREVIEWS} from './looks';
+import {folderIcon} from './looks/superminimal';
 import {buttonPicture} from './looks/icons';
 import {SHELF_KINDS} from './config';
 import type {LookId, ScreenChoice} from './config';
@@ -352,13 +353,14 @@ function ButtonEditor({i, d, n, setItem, swap, clear, openPicker, userIcons, res
   const base = {label: d.label, glyph: d.glyph, icon: d.icon};
   const names = lookInfo(look).slotNames;
   const gamer = !!names; // a console: named buttons, no pictures
+  const folders = look === 'superminimal'; // its own folder icon on every button, no picture to choose
   const icons = [...userIcons, ...Object.keys(ICONSETS[look] ?? {}).sort()];
   return (
     <View style={[st.card, {borderColor: INK}]}>
       <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 6}}>
         {!gamer && <LookPicture look={look} d={d} size={110} />}
         <View style={{flex: 1, marginLeft: gamer ? 0 : 16}}>
-          <Text style={{fontSize: T.h, fontWeight: '700', color: INK}}>{names?.[i] ?? `Button ${i + 1}`}</Text>
+          <Text style={{fontSize: T.h, fontWeight: '700', color: INK}}>{names?.[i] ?? `${folders ? 'Folder' : 'Button'} ${i + 1}`}</Text>
           <Text style={{fontSize: T.small, color: GREY, marginTop: 4}}>{describe(d)}</Text>
         </View>
       </View>
@@ -428,7 +430,7 @@ function ButtonEditor({i, d, n, setItem, swap, clear, openPicker, userIcons, res
         </Text>
       )}
 
-      {!gamer && <>
+      {!gamer && !folders && <>
       <Text style={st.label}>Picture</Text>
       <View style={st.row}>
         <Btn label={pics ? 'Hide pictures' : 'Choose a picture'} onPress={() => setPics(p => !p)} />
@@ -469,7 +471,13 @@ function ButtonEditor({i, d, n, setItem, swap, clear, openPicker, userIcons, res
       </>}
 
       <Text style={st.label}>{gamer ? 'Move to another button' : 'Place on the home screen'}</Text>
-      <Text style={[st.p, {marginBottom: 6}]}>{gamer ? 'Swaps with whatever that button opens now.' : '1–5 top row, 6–10 bottom row. Choosing a place swaps with the button there.'}</Text>
+      <Text style={[st.p, {marginBottom: 6}]}>
+        {gamer
+          ? 'Swaps with whatever that button opens now.'
+          : folders
+            ? 'Six to a row: 1–6 the first row, 7–12 the second, 13–18 the third, 19–24 the fourth. The home screen shows rows up to the last folder you set up. Choosing a place swaps with the folder there.'
+            : '1–5 top row, 6–10 bottom row. Choosing a place swaps with the button there.'}
+      </Text>
       <View style={st.row}>
         {Array.from({length: n}).map((_, k) => (
           <Btn key={k} label={names?.[k] ?? String(k + 1)} on={k === i} onPress={() => swap(k)} />
@@ -529,7 +537,13 @@ function NewNoteOptions({d, setItem}: {d: Extract<DockItem, {kind: 'create'}>; s
 // ---- a button's picture as it looks in the chosen look -------------------------------------
 /** Pencil sketch and Minimal draw their own; the drawn looks show their icon on white in a thin frame. */
 function LookPicture({look, d, size}: {look: LookId; d: DockItem; size: number}) {
-  if (look === 'pencil' || look === 'minimal' || look === 'santa') return <DockPicture d={d} size={size} look={look} />;
+  if (look === 'superminimal')
+    return (
+      <View style={{width: size, height: size, borderRadius: 14, borderWidth: 1.5, borderColor: '#c8c8c8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff'}}>
+        {d.kind === 'none' ? <Text style={{fontSize: size * 0.34, color: '#9a9a9a', fontWeight: '200'}}>+</Text> : <Image source={folderIcon(d, {})} style={{width: size * 0.5, height: size * 0.5}} fadeDuration={0} />}
+      </View>
+    );
+  if (look === 'pencil' || look === 'minimal' || look === 'reading') return <DockPicture d={d} size={size} look={look} />;
   const {src, own} = buttonPicture(look, d.icon);
   return (
     <View style={{width: size, height: size, borderRadius: 14, borderWidth: 1.5, borderColor: '#c8c8c8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', overflow: 'hidden'}}>
@@ -725,6 +739,7 @@ export function HubSettings(): React.JSX.Element {
   const info = lookInfo(look);
   const gamer = info.renderer === 'console';
   const classic = info.renderer === 'classic';
+  const folders = info.renderer === 'folders';
   const dock = dockOf(home, look).slice(0, info.slots);
   const cur = dock[Math.min(sel, dock.length - 1)];
   const setItem = (k: number, d: DockItem) => update(c => void (dockOf(c.home, look)[k] = d));
@@ -817,18 +832,20 @@ export function HubSettings(): React.JSX.Element {
 
         <Text style={{fontSize: 16, fontWeight: '700', letterSpacing: 3, color: GREY, marginTop: 6, marginBottom: 14}}>{info.name.toUpperCase()}</Text>
 
-        <Card title={gamer ? 'Console buttons' : 'Home buttons'} note={
+        <Card title={gamer ? 'Console buttons' : folders ? 'Folders' : 'Home buttons'} note={
             gamer
               ? 'Tap a button to change its name and what it opens. Changes are saved as you go. Gamer keeps its own buttons: changing them here leaves the other looks’ buttons alone.'
-              : 'Tap a button to change its name, picture, place and what it opens. Changes are saved as you go. Every look except Gamer shares these buttons.'
+              : folders
+                ? 'Up to four rows of six. Tap one to change its name, where it points and its place; it can open any folder, note, app or page, not only a folder. On the home screen a folder’s icon is black when the folder holds something and white when it is empty. SuperMinimal keeps its own folders: changing them leaves the other looks’ buttons alone.'
+                : 'Tap a button to change its name, picture, place and what it opens. Changes are saved as you go. Every look except Gamer shares these buttons.'
           }>
           <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
             {dock.map((d, k) => (
               <TouchableOpacity
                 key={k}
                 onPress={() => setSel(k)}
-                style={{width: gamer ? '33.33%' : '20%', alignItems: 'center', paddingVertical: gamer ? 14 : 10, borderWidth: k === sel ? 3 : 0, borderColor: INK, borderRadius: 14}}>
-                {info.slotNames ? <Text style={{fontSize: 15, color: GREY}} numberOfLines={1}>{info.slotNames[k]}</Text> : <LookPicture look={look} d={d} size={96} />}
+                style={{width: gamer ? '33.33%' : folders ? '16.66%' : '20%', alignItems: 'center', paddingVertical: gamer ? 14 : 10, borderWidth: k === sel ? 3 : 0, borderColor: INK, borderRadius: 14}}>
+                {info.slotNames ? <Text style={{fontSize: 15, color: GREY}} numberOfLines={1}>{info.slotNames[k]}</Text> : <LookPicture look={look} d={d} size={folders ? 72 : 96} />}
                 <Text style={{fontSize: gamer ? 19 : 17, fontWeight: '600', color: d.label ? INK : '#999999', marginTop: 4}} numberOfLines={1}>
                   {d.label || 'Empty'}
                 </Text>
@@ -859,14 +876,14 @@ export function HubSettings(): React.JSX.Element {
           />
         )}
 
-        <Card title="Clock" note={gamer ? 'Gamer’s console screen always shows digits.' : home.analog ? 'Hands in this look’s own style. They move once a minute.' : classic ? undefined : 'Digits in this look’s own typeface.'}>
-          {!gamer && (
+        <Card title="Clock" note={gamer ? 'Gamer’s console screen always shows digits.' : folders ? 'A small bold digital clock and the date at the top of the page.' : home.analog ? 'Hands in this look’s own style. They move once a minute.' : classic ? undefined : 'Digits in this look’s own typeface.'}>
+          {!gamer && !folders && (
             <Choice options={[{v: 'digital', label: 'Digital'}, {v: 'analog', label: 'Analog'}]} value={home.analog ? 'analog' : 'digital'} onChange={v => update(c => void (c.home.analog = v === 'analog'))} />
           )}
-          {(gamer || !home.analog) && (
+          {(gamer || folders || !home.analog) && (
             <Choice options={[{v: '24', label: '24-hour'}, {v: '12', label: '12-hour'}]} value={home.hour24 ? '24' : '12'} onChange={v => update(c => void (c.home.hour24 = v === '24'))} />
           )}
-          {info.clockWeight && !home.analog && (
+          {info.clockWeight && !folders && !home.analog && (
             <Choice options={[{v: 'bold', label: 'Bold digits'}, {v: 'thin', label: 'Thin digits'}]} value={home.clockBold ? 'bold' : 'thin'} onChange={v => update(c => void (c.home.clockBold = v === 'bold'))} />
           )}
           {info.calendar[nomad ? 'nomad' : 'manta'] && (
@@ -879,6 +896,10 @@ export function HubSettings(): React.JSX.Element {
         {gamer ? (
           <Card title="Button names" note="Show each console button’s name beside it, or just the buttons.">
             <Choice options={[{v: 'on', label: 'Show names'}, {v: 'off', label: 'Buttons only'}]} value={home.labels === false ? 'off' : 'on'} onChange={v => update(c => void (c.home.labels = v === 'on'))} />
+          </Card>
+        ) : folders ? (
+          <Card title="Last opened" note="Your most recently opened notes and documents under the folders, five to a row.">
+            <Choice options={[0, 5, 10, 15].map(k => ({v: String(k), label: k ? `${k / 5} row${k > 5 ? 's' : ''} (${k})` : 'None'}))} value={String(home.folderRecent)} onChange={v => update(c => void (c.home.folderRecent = Number(v)))} />
           </Card>
         ) : classic ? (
           <Card title="Recent pages" note="How many of your most recent notes and documents to show at the bottom of the home screen.">
@@ -1002,10 +1023,11 @@ export function HubSettings(): React.JSX.Element {
               <View style={st.row}>
                 <Btn label="Open saved copies" onPress={() => setPicker({kind: 'backups'})} />
                 <Btn
-                  label={gamer ? 'Empty all console buttons' : 'Empty all home buttons'}
+                  label={gamer ? 'Empty all console buttons' : folders ? 'Back to the six Supernote folders' : 'Empty all home buttons'}
                   onPress={() =>
                     update(c => {
                       if (gamer) c.home.gamerDock = defaultDock('gamer');
+                      else if (folders) c.home.folderDock = defaultDock('superminimal');
                       else c.home.dock = defaultDock(look);
                     })
                   }

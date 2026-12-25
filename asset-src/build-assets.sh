@@ -6,5 +6,5 @@ here="$(cd "$(dirname "$0")" && pwd)"; root="$(dirname "$here")"
 tmp="$(mktemp -d)"
 chromium --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=60000 --dump-dom "file://$here/gen.html" > "$tmp/dom.html" 2>/dev/null
 python3 -I "$here/write-assets.py" "$tmp/dom.html" "$root"
-(cd "$root" && python3 -I asset-src/santa.py && python3 -I asset-src/write-modules.py)
+(cd "$root" && python3 -I asset-src/write-modules.py)
 rm -rf "$tmp"

@@ -152,6 +152,10 @@ export function launchApp(component: string) {
   return go(() => DashboardNative.launchActivity(component), 'launch the app');
 }
 
+/** Supernote's Calendar app. It opens on the day and view last used in it: it takes no date from other apps. */
+export const CALENDAR_APP = 'com.ratta.supernote.calendar/com.ratta.supernote.calendar.MainActivity';
+export const openCalendar = () => void launchApp(CALENDAR_APP);
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Make a new notebook in `folder`, named the way the Supernote names them

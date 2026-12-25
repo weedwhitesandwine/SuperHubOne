@@ -1,12 +1,12 @@
 # SuperHubOne
 
-**SuperHubOne** is a home screen for Supernote with eight looks to choose from. Each look has a clock, buttons you name and point at anything, and your recent pages at a glance. It sets itself up for the Manta or the Nomad.
+**SuperHubOne** is a home screen for Supernote with nine looks to choose from. Each look has a clock, buttons you name and point at anything, and your recent pages at a glance. It sets itself up for the Manta or the Nomad.
 
 SuperHubOne brings together [SuperHub](https://github.com/weedwhitesandwine/SuperHub), [SuperHub-v2](https://github.com/weedwhitesandwine/SuperHub-v2) and [SuperHub-v3](https://github.com/weedwhitesandwine/SuperHub-v3), and adds four new looks.
 
 **Big thanks to [AgP42](https://github.com/AgP42)**, who made [SuperDashboard](https://github.com/AgP42/SuperDashboard), the OG Supernote home screen. SuperHubOne started life as a fork of it, and most of the code under the hood is still AgP42's work, used under the MIT licence. Go and check out the original, and if you enjoy SuperHubOne, AgP42 welcomes support at [ko-fi.com/agp42](https://ko-fi.com/agp42).
 
-![SuperHubOne](docs/img/0-hero-santa.png)
+![SuperHubOne](docs/img/0-hero-superminimal.png)
 
 ![The seven looks](docs/img/1-looks.png)
 
@@ -16,7 +16,8 @@ SuperHubOne brings together [SuperHub](https://github.com/weedwhitesandwine/Supe
 |---|---|
 | **Pencil sketch** | Hand-drawn pencil icons and a sketched frame around the clock. |
 | **Minimal** | Clean line icons on soft tiles, with this month's calendar beside the clock. |
-| **Santa** | Minimal dressed for Christmas: a Santa hat on the clock, snow along the top of the clock card, festive icons, snowflakes over the screen, and your recent pages pegged to a string of fairy lights. The clock counts the sleeps till Christmas. |
+| **SuperMinimal** | Minimal pared right back: a small bold clock and the date, rows of small folders under a serif heading, a thin rule, then your last opened pages. |
+| **Reading room** | A library reading room set in Garamond: a double-ruled clock card like a book's title page, the date in small capitals, Minimal's icons on tiles with a fine rule inside, and your recent pages as books under "recently read". |
 | **Gamer** | A retro handheld console. Its nine buttons are yours to point at anything. |
 | **Orbit** | Hairline rings like an instrument dial. The battery is the arc around the clock. |
 | **Interface** | Cut-corner panels on a faint dot grid, like a cockpit display. |
@@ -30,12 +31,18 @@ Every look except Gamer has its own set of 48 icons, drawn in its own style, plu
 | ![Orbit](docs/img/2-orbit.png) | ![Interface](docs/img/3-interface.png) |
 | ![Lattice](docs/img/4-lattice.png) | ![Ready](docs/img/5-ready.png) |
 
+### SuperMinimal
+
+![SuperMinimal](docs/img/6-superminimal.png)
+
+SuperMinimal keeps only what you use most: up to four rows of six small folders, then your last opened pages, five to a row. It starts with the Supernote's own six folders (Note, Document, Export, Inbox, MyStyle, Screenshot). Rename them, point them anywhere a button can point, or add more in settings; the home screen shows rows up to the last one you set up. A folder is black when it holds something and white when it is empty. A button that opens something other than a folder is a white folder with a small serif letter: **A** an app, **N** a note or document, **S** a SuperHubOne page, **+** a new note or typed document. Choose none, one, two or three rows of last opened pages. SuperMinimal keeps its own folders, so the other looks' buttons stay as they are.
+
 ## Manta and Nomad
 
 SuperHubOne reads your Supernote's screen size and lays itself out to suit it:
 
-- **On the Manta**, the clock sits beside this month's calendar (in Minimal, Orbit, Interface, Lattice and Ready), with five recent pages.
-- **On the Nomad**, the screen is smaller, so the clock is bigger and there is no calendar (except in Minimal, which keeps a smaller one), with three recent pages.
+- **On the Manta**, the clock sits beside this month's calendar (in Minimal, Reading room, Orbit, Interface, Lattice and Ready), with five recent pages.
+- **On the Nomad**, the screen is smaller, so the clock is bigger and there is no calendar (except in Minimal and Reading room, which keep a smaller one), with three recent pages.
 
 You can change the layout in settings if you ever want the other one.
 
@@ -69,11 +76,11 @@ The simpler **Search** page (names, keywords and headings) is still there too.
 
 ### Gamer's buttons
 
-Gamer's nine console buttons are its own: setting them up doesn't change the ten buttons the other looks share.
+Gamer's nine console buttons are its own, and so are SuperMinimal's folders: setting them up doesn't change the ten buttons the other looks share.
 
-### Tapping a date on the calendar
+### Tapping the calendar
 
-The dates on the calendar open that day's notebook, **but only when one of your buttons is set to "Today's notebook"**. SuperHubOne then knows where your dated notebooks are, and a tap on a date opens the matching `YYYY/YYYY-MM-DD.note` in that folder. Without such a button, the calendar is there to read and tapping a date does nothing.
+Tap anywhere on the calendar to open Supernote's Calendar app. It opens on the day and view you last used there: the Calendar app doesn't let other apps choose them.
 
 ## Install
 
@@ -132,4 +139,5 @@ MIT. See [LICENSE](LICENSE). SuperHubOne keeps AgP42's SuperDashboard copyright 
 
 - Minimal's icons are from [Lucide](https://lucide.dev) (ISC licence, in `assets/looks/minimal/LUCIDE-LICENSE`), except the app pictures, which are drawn for SuperHubOne in the same style.
 - The fonts in the Orbit, Interface and Lattice looks (Chakra Petch, IBM Plex Mono, Oxanium, Rajdhani) are under the SIL Open Font License 1.1; their licences are in `assets/fonts/`.
+- Reading room is set in **EB Garamond**, and SuperMinimal's headings and button letters in **Playfair Display**, both under the SIL Open Font License 1.1 (licences in `assets/fonts/`). Playfair Display is trimmed to the letters the look needs, so, as its licence asks of a changed copy, it is renamed SHO Serif inside the plugin.
 - The Ready look uses **Pet Me 64** by **Kreative Software** ([kreativekorp.com](https://www.kreativekorp.com/software/fonts/c64/)), the Commodore 64's own character set. It is included whole and unmodified under the Kreative Software Relay Fonts Free Use License 1.2f, reproduced verbatim in `assets/fonts/petme/FreeLicense.txt` and inside the plugin.

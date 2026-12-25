@@ -4,7 +4,7 @@
  * @format
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {DeviceEventEmitter, Image, NativeModules, ScrollView, Text, View} from 'react-native';
+import {DeviceEventEmitter, NativeModules, ScrollView, Text, View} from 'react-native';
 
 import {getRoute, setRoute, Route} from './src/route';
 import {DashboardConfig, dockOf, loadConfig, saveConfig, blockHeightPx, newZone} from './src/config';
@@ -16,17 +16,17 @@ import type {DockItem} from './src/config';
 import {autoRefreshTitles} from './src/notetoc';
 import {forgetListings, invalidateHotDirs} from './src/scanner';
 import {timed} from './src/perf';
-import {blockMatches, CONTROLS, Dock, FavouritesPage, HomeClock, openToday, PencilClock, RecentShelves, RecentStrip, StarredPages} from './src/home';
+import {blockMatches, CONTROLS, Dock, FavouritesPage, HomeClock, PencilClock, RecentShelves, RecentStrip, StarredPages} from './src/home';
 import {ConsoleHome} from './src/console';
 import {DrawnHome, DrawnLook} from './src/looks/drawn';
+import {SuperMinimalHome} from './src/looks/superminimal';
 import {lookInfo, nomadLayout} from './src/looks';
-import {SANTA_BG} from './src/looks/parts';
 import {registerLookFonts} from './src/fonts/register';
 import {HeaderIcon} from './src/headericon';
 import {SearchScreen} from './src/supersearch/SearchScreen';
 import {FilesPage} from './src/files';
 import {stem as ssStem} from './src/supersearch/engine';
-import {openFile, openFolder} from './src/open';
+import {openCalendar, openFile, openFolder} from './src/open';
 import {leavePlugin} from './src/bubble';
 import {allTitles} from './src/notetoc';
 
@@ -125,7 +125,7 @@ function DashboardScreen(): React.JSX.Element {
             await DashboardNative?.registerFont?.(c.font, fontFamilyFor(c.font));
           } catch (e) {}
         }
-        if (lookInfo(c.home.look).renderer === 'drawn') await registerLookFonts(c.home.look);
+        if (lookInfo(c.home.look).renderer === 'drawn' || c.home.look === 'reading' || c.home.look === 'superminimal') await registerLookFonts(c.home.look);
         if (!alive) return;
         setCfg(c);
         setFocus(null);
@@ -251,9 +251,6 @@ function DashboardScreen(): React.JSX.Element {
     saveConfig(next);
     setFocus(next.zones.length - 1);
   }, [cfg]);
-  // Tapping a date on a calendar opens that day's notebook, when a button points at dated notebooks.
-  const dayRoot = ((home ? dockOf(home) : []).find(d => d.kind === 'today') as any)?.root as string | undefined;
-  const onDay = useCallback((d: Date) => void (dayRoot && openToday(dayRoot, d)), [dayRoot]);
   const focused = cfg && focus !== null ? cfg.zones[focus] : undefined;
   const starFolders = (cfg?.zones.find(z => z.type === 'stars') as any)?.folders ?? [];
   const favPaths: string[] = (cfg?.zones.find(z => z.type === 'favourites') as any)?.paths ?? [];
@@ -288,22 +285,21 @@ function DashboardScreen(): React.JSX.Element {
   const info = lookInfo(look);
   const nomad = nomadLayout(home?.screen);
   const pencil = look === 'pencil';
-  const dayTap = dayRoot ? onDay : undefined;
 
   // Gamer and the four drawn looks fill the page themselves (their own cog and close buttons).
   if (cfg && home && !page && !focused && info.renderer === 'console')
     return shell(<ConsoleHome items={home.gamerDock.slice(0, info.slots)} labels={home.labels !== false} hour24={home.hour24} nonce={nonce} onBlock={openBlock} onNewNote={setNewNote} />);
+  if (cfg && home && !page && !focused && info.renderer === 'folders')
+    return shell(
+      <SuperMinimalHome items={home.folderDock} recent={home.folderRecent} nomad={nomad} hour24={home.hour24} preferNoteCover={home.preferNoteCover} nonce={nonce} font={fontFamily} onBlock={openBlock} onNewNote={setNewNote} />
+    );
   if (cfg && home && !page && !focused && info.renderer === 'drawn')
     return shell(
-      <DrawnHome look={look as DrawnLook} nomad={nomad} items={home.dock} hour24={home.hour24} analog={home.analog === true} recent={home.recent > 0} preferNoteCover={home.preferNoteCover} nonce={nonce} onBlock={openBlock} onNewNote={setNewNote} onDay={dayTap} />
+      <DrawnHome look={look as DrawnLook} nomad={nomad} items={home.dock} hour24={home.hour24} analog={home.analog === true} recent={home.recent > 0} preferNoteCover={home.preferNoteCover} nonce={nonce} onBlock={openBlock} onNewNote={setNewNote} onCalendar={openCalendar} />
     );
 
   return shell(
     <View style={ui.container}>
-      {/* Santa: snowflakes over the whole screen, behind everything */}
-      {look === 'santa' && cfg && home && !page && !focused ? (
-        <Image source={SANTA_BG[nomad ? 'nomad' : 'manta']} style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0}} resizeMode="stretch" fadeDuration={0} />
-      ) : null}
       <View style={ui.header}>
         {/* Configuration pinned far left; the name centred; refresh + fold on the right. */}
         <View style={ui.headerBtns}>
@@ -353,7 +349,7 @@ function DashboardScreen(): React.JSX.Element {
               {pencil ? (
                 <PencilClock hour24={home.hour24} analog={home.analog === true} nonce={nonce} font={fontFamily} bold={home.clockBold} nomad={nomad} />
               ) : (
-                <HomeClock hour24={home.hour24} analog={home.analog === true} nonce={nonce} font={fontFamily} bold={home.clockBold} onDay={dayTap} nomad={nomad} santa={look === 'santa'} />
+                <HomeClock hour24={home.hour24} analog={home.analog === true} nonce={nonce} font={fontFamily} bold={home.clockBold} onCalendar={openCalendar} nomad={nomad} reading={look === 'reading'} />
               )}
               <View style={{flex: 1, justifyContent: 'center', paddingVertical: nomad ? 10 : 20}}>
                 <Dock items={home.dock} onBlock={openBlock} onNewNote={setNewNote} font={fontFamily} look={look} nomad={nomad} />

@@ -20,7 +20,9 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
+import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -1460,6 +1462,40 @@ public class DashboardNativeModule extends ReactContextBaseJavaModule {
             promise.resolve(m);
         } catch (Exception e) {
             promise.reject("STORAGE_FAILED", e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    // ---- Pen lock ---------------------------------------------------------
+    /** Stop (false) or restore (true) handwriting on the screen underneath. Ink is drawn by Supernote's
+     *  writing service, not by the window on top, so without this the pen and lasso reach the note or
+     *  calendar behind the home screen. Same call Supernote's own dialogs and PluginHost's permission
+     *  prompts make: one "rectangle" whose size is the code, 19999 = no writing anywhere, 18888 = back to
+     *  what the app underneath set. Resolves false if the service isn't there. */
+    @ReactMethod
+    public void setPenWritable(boolean writable, Promise promise) {
+        try {
+            IBinder b = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "service_myservice");
+            if (b == null) { promise.resolve(false); return; }
+            Parcel data = Parcel.obtain();
+            Parcel reply = Parcel.obtain();
+            try {
+                int code = writable ? 18888 : 19999;
+                data.writeInterfaceToken("android.demo.IMyService");
+                data.writeString("superNoteNote");
+                data.writeInt(1);
+                data.writeInt(0);
+                data.writeInt(0);
+                data.writeInt(code);
+                data.writeInt(code);
+                data.writeInt(0);
+                boolean ok = b.transact(1, data, reply, 0);
+                promise.resolve(ok);
+            } finally {
+                data.recycle();
+                reply.recycle();
+            }
+        } catch (Throwable t) {
+            promise.resolve(false);
         }
     }
 

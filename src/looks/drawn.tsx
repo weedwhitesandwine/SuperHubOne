@@ -96,8 +96,12 @@ function T({g, x, y, font, size, color, align = 'left', ls = 0, text, small, w =
 }
 
 // ---------------------------------------------------------------- this month's calendar (Manta)
-function Calendar({g, S, D, now, onDay}: {g: Geo; S: any; D: any; now: Date; onDay?: (d: Date) => void}) {
-  const pick = (d: number) => (onDay ? () => onDay(new Date(now.getFullYear(), now.getMonth(), d)) : undefined);
+/** A tap anywhere on the calendar (box in the look's units) opens the Calendar app. */
+function CalendarTap({g, x, y, w, h, onPress}: {g: Geo; x: number; y: number; w: number; h: number; onPress?: () => void}) {
+  return onPress ? <TouchableOpacity style={at(g, x, y, w, h)} onPress={onPress} activeOpacity={0.6} /> : null;
+}
+
+function Calendar({g, S, D, now, onCalendar}: {g: Geo; S: any; D: any; now: Date; onCalendar?: () => void}) {
   if (D.readyCal) {
     // Ready: text columns, today in reverse
     const C = D.readyCal, P = S.font;
@@ -109,10 +113,11 @@ function Calendar({g, S, D, now, onDay}: {g: Geo; S: any; D: any; now: Date; onD
           return (
             <React.Fragment key={d}>
               {today && <View style={[at(g, x - 3, y - 14, 30, 18), {backgroundColor: S.ink}]} />}
-              <T g={g} x={x} y={y} w={30} font={P} size={12} color={today ? S.screen : S.ink} text={String(d).padStart(2, ' ')} onPress={pick(d)} />
+              <T g={g} x={x} y={y} w={30} font={P} size={12} color={today ? S.screen : S.ink} text={String(d).padStart(2, ' ')} />
             </React.Fragment>
           );
         })}
+        <CalendarTap g={g} x={C.x - 8} y={C.head.y - 18} w={C.colW * 7 + 8} h={C.y + 6 * C.rowH - (C.head.y - 18)} onPress={onCalendar} />
       </>
     );
   }
@@ -138,10 +143,11 @@ function Calendar({g, S, D, now, onDay}: {g: Geo; S: any; D: any; now: Date; onD
             {today && C.today === 'chamfer' && <Image source={PART.ifToday} style={at(g, cx - 11, cy - 10.5, 22, 21)} resizeMode="stretch" fadeDuration={0} />}
             {today && C.today === 'hex' && <Image source={PART.latToday} style={at(g, cx - 14, cy - 14, 28, 28)} resizeMode="stretch" fadeDuration={0} />}
             <T g={g} x={cx} y={cy + C.dy} w={cw} font={C.dayFont} size={C.daySize} align="center" text={String(d)}
-              color={today && C.todayCol ? C.todayCol : col >= 5 ? C.weekend ?? C.col : C.col} onPress={pick(d)} />
+              color={today && C.todayCol ? C.todayCol : col >= 5 ? C.weekend ?? C.col : C.col} />
           </React.Fragment>
         );
       })}
+      <CalendarTap g={g} x={C.x} y={C.y - 24} w={C.w} h={C.h + 24} onPress={onCalendar} />
     </>
   );
 }
@@ -326,7 +332,7 @@ function RecentPages({g, S, nomad, thumbs, level, show = true}: {g: Geo; S: any;
 }
 
 // ---------------------------------------------------------------- the page
-export function DrawnHome({look, nomad, items, hour24, analog, recent, preferNoteCover, nonce, onBlock, onNewNote, onDay}: {
+export function DrawnHome({look, nomad, items, hour24, analog, recent, preferNoteCover, nonce, onBlock, onNewNote, onCalendar}: {
   look: DrawnLook;
   nomad: boolean;
   items: DockItem[];
@@ -337,7 +343,7 @@ export function DrawnHome({look, nomad, items, hour24, analog, recent, preferNot
   nonce: number;
   onBlock: (b: string) => void;
   onNewNote: (d: Extract<DockItem, {kind: 'create'}>) => void;
-  onDay?: (d: Date) => void;
+  onCalendar?: () => void;
 }) {
   const [box, setBox] = useState({w: 0, h: 0});
   const {now, level} = useNow(nonce);
@@ -353,7 +359,7 @@ export function DrawnHome({look, nomad, items, hour24, analog, recent, preferNot
 
   // these change at most once a day, or when the buttons or recent pages do: not on the minute tick
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const calendar = useMemo(() => <Calendar g={g} S={S} D={D} now={now} onDay={onDay} />, [g, look, nomad, day, onDay]);
+  const calendar = useMemo(() => <Calendar g={g} S={S} D={D} now={now} onCalendar={onCalendar} />, [g, look, nomad, day, onCalendar]);
   const buttons = useMemo(() => <Buttons g={g} look={look} S={S} nomad={nomad} items={items} onBlock={onBlock} onNewNote={onNewNote} />, [g, look, nomad, items, onBlock, onNewNote]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ready's listing also carries the battery, so it stays (battery line only) when recent pages are off
   const recentPages = useMemo(
